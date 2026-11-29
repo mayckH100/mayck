@@ -3185,3 +3185,29 @@ model CnpjUso {
 
   @@id([orgId, dia])
 }
+
+/// v1.60.0 — Documentos da empresa (cartão CNPJ, inscrições, alvará, AVCB, licenças, certificado digital...).
+/// Datas como "AAAA-MM-DD" (dia local). Arquivo em data URL (PDF/PNG/JPEG/WEBP, ≤ 5 MB, tipo conferido pelos bytes).
+/// Aviso por WhatsApp e e-mail ao proprietário nas faixas: avisoDias, 15, 7, 1, 0 dias e vencido (uma vez por faixa).
+model ErpDocumentoEmpresa {
+  id               String   @id @default(cuid())
+  orgId            String
+  tipo             String
+  nome             String
+  numero           String   @default("")
+  orgao            String   @default("")
+  emissao          String?
+  vencimento       String?
+  avisoDias        Int      @default(30)
+  observacao       String   @default("")
+  arquivo          String?
+  arquivoNome      String?
+  arquivoTipo      String?
+  arquivoBytes     Int?
+  ultimoAvisoFaixa String?
+  ultimoAvisoDia   String?
+  createdAt        DateTime @default(now())
+  updatedAt        DateTime @updatedAt
+
+  @@index([orgId])
+}
