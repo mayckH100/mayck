@@ -179,6 +179,8 @@ financeiroRouter.get('/titulos', ah(async (req, res) => {
   const orgId = orgOf(req);
   const q = req.query as Record<string, string | undefined>;
   const hoje = new Date(new Date().toISOString().slice(0, 10));
+  // v1.59.3: data inválida no filtro (ex.: ?de=lixo) respondia 500; agora é 400 com mensagem clara.
+  if ((q.de && Number.isNaN(new Date(q.de).getTime())) || (q.ate && Number.isNaN(new Date(`${q.ate}T23:59:59Z`).getTime()))) throw badRequest('Período inválido: use datas no formato AAAA-MM-DD');
   const l = await prisma.erpTitulo.findMany({
     where: { orgId, ...(q.tipo ? { tipo: q.tipo } : {}), ...(q.parceiroId ? { parceiroId: q.parceiroId } : {}),
       ...(q.status === 'ABERTOS' ? { status: { in: ['EM_ABERTO', 'PARCIAL'] } } : q.status ? { status: q.status } : {}),
@@ -423,6 +425,7 @@ financeiroRouter.get('/dre', ah(async (req, res) => {
   const hoje = new Date();
   const de = typeof req.query.de === 'string' ? new Date(req.query.de) : new Date(Date.UTC(hoje.getUTCFullYear(), hoje.getUTCMonth(), 1));
   const ate = typeof req.query.ate === 'string' ? new Date(`${req.query.ate}T23:59:59Z`) : new Date(de.getTime() + 31 * DIA);
+  if (Number.isNaN(de.getTime()) || Number.isNaN(ate.getTime()) || de > ate) throw badRequest('Período inválido: use datas no formato AAAA-MM-DD');
   const regime = req.query.regime === 'caixa' ? 'caixa' : 'competencia';
   const cats = new Map((await prisma.erpCategoriaFinanceira.findMany({ where: { orgId } })).map((c) => [c.id, c.grupo]));
   let linhas: { tipo: string; valorCents: number; grupo: string | null }[];
