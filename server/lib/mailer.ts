@@ -183,3 +183,10 @@ export function renewalReminderMail(o: { to: string; name: string; trial: boolea
   ], { label: 'Pagar agora', url: appLink('/?assinatura=1') });
   return { to: o.to, subject: title, html, text, kind: 'renewal_reminder' };
 }
+
+/** Aviso dos Alertas (conta vencendo, boleto novo, limite de gastos). */
+export function alertMail(o: { to: string; name: string; subject: string; title: string; lines: string[] }): MailMessage {
+  const { html, text } = layout(o.title, [`Olá, ${esc(o.name)}!`, ...o.lines], { label: 'Abrir o Kofre', url: appLink('/') },
+    'Você recebe este aviso porque ligou os Alertas no app (Perfil → Alertas). Para parar, desligue lá.');
+  return { to: o.to, subject: o.subject, html, text, kind: 'alerta' };
+}

@@ -3,6 +3,8 @@ import { assertProductionConfig, config } from './config.js';
 import { syncSuperAdmins } from './auth/superadmin.js';
 import { tickRenewalReminders } from './billing/reminders.js';
 import { phoneProvider } from './lib/phone.js';
+import { tickAlerts } from './alertas/service.js';
+import { waConfigured } from './lib/whatsapp.js';
 import { smtpConfigured } from './lib/mailer.js';
 import { versaoInfo } from './lib/versao.js';
 
@@ -17,4 +19,15 @@ app.listen(config.port, async () => {
   const tick = () => tickRenewalReminders().catch((e) => console.error('[lembrete-vencimento]', (e as Error).message));
   setTimeout(tick, 30_000);
   setInterval(tick, 60 * 60_000).unref();
+  // Alertas (vencimento, boleto novo, limite): agendador interno a cada 15 min; idempotente pelo AlertLog.
+  console.info(`[kofre] WhatsApp Cloud API: ${waConfigured() ? 'configurada' : 'não configurada'}`);
+  let running = false;
+  const alertTick = async () => {
+    if (running) return;
+    running = true;
+    try { const r = await tickAlerts(); if (r.enviados || r.falhas) console.info(`[alertas] enviados=${r.enviados} falhas=${r.falhas}`); }
+    catch (e) { console.error('[alertas]', (e as Error).message); } finally { running = false; }
+  };
+  setTimeout(alertTick, 45_000);
+  setInterval(alertTick, 15 * 60_000).unref();
 });

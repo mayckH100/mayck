@@ -11,6 +11,7 @@ import { billingRouter, billingWebhookRouter, requireActiveSubscription } from '
 import { masterRouter } from './master/routes.js';
 import { publicRouter } from './public.js';
 import { perfilRouter } from './perfil/routes.js';
+import { alertasRouter } from './alertas/routes.js';
 import { versaoInfo } from './lib/versao.js';
 
 /**
@@ -49,6 +50,7 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   app.use('/api/billing', billingRouter);
   app.use('/api/master', masterRouter);
   app.use('/api/perfil', perfilRouter);
+  app.use('/api/alertas', alertasRouter);
   // Rotas de dados do app (reservado para versões com sincronização): exigem assinatura ativa (402 se vencida).
   app.get('/api/app/acesso', requireAuth, requireActiveSubscription, (_req, res) => { res.json({ ok: true }); });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));
