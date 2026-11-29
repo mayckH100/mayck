@@ -8,6 +8,7 @@ import { useEffect, useRef } from 'react';
 import { NavLink, useLocation } from 'react-router-dom';
 import { useAuth, type Role } from '../auth';
 import { AtalhoLerCodigo } from './leitura/LerCodigo';
+import { grupoDoPapel, ocultoPara } from '../../../server/lib/layoutMenu';
 
 /** Item do menu do ERP. `pai` = subitem do grupo daquela rota (v1.35.0, pedido do dono). */
 export type ErpItem = { to: string; label: string; end?: boolean; module?: string; pai?: string; roles?: Role[]; areas?: ErpAreaPerm[] };
@@ -118,7 +119,7 @@ export function grupoAtivo(path: string): string | null {
 export const subitensDe = (to: string) => ERP_ITENS.filter((i) => i.pai === to);
 
 export function ErpAbas() {
-  const { hasModule, can } = useAuth();
+  const { hasModule, can, me } = useAuth();
   const loc = useLocation();
   const barra = useRef<HTMLDivElement>(null);
   const ativa = abaAtiva(loc.pathname);
@@ -131,7 +132,8 @@ export function ErpAbas() {
     const alvo = el.offsetLeft - (b.clientWidth - el.offsetWidth) / 2;
     if (typeof b.scrollTo === 'function') b.scrollTo({ left: Math.max(0, alvo), behavior: 'smooth' }); else b.scrollLeft = Math.max(0, alvo);
   }, [grupo]);
-  const pode = (i: ErpItem) => podeAba(i, hasModule, can);
+  // v1.61.0: abas escondidas no Personalizar menu (só aparência).
+  const pode = (i: ErpItem) => podeAba(i, hasModule, can) && !(me?.org?.layoutMenu && ocultoPara(me.org.layoutMenu, `erp:${i.to}`, grupoDoPapel(me.role)));
   const itens = ERP_ITENS.filter((i) => !i.pai && pode(i));
   const pai = grupo ? ERP_ITENS.find((i) => i.to === grupo) : null;
   const subs = pai ? subitensDe(pai.to).filter(pode) : [];
