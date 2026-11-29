@@ -1,0 +1,146 @@
+// Minha Caixa Kofre — servidor de contas e assinaturas.
+// Os dados financeiros continuam LOCAIS no aparelho (IndexedDB); aqui ficam só usuário, assinatura, pagamentos e configurações.
+// Produção: PostgreSQL (DATABASE_URL). Testes/dev: SQLite gerado por scripts/sqlite-schema.mjs.
+
+generator client {
+  provider = "prisma-client-js"
+}
+
+datasource db {
+  provider = "postgresql"
+  url      = env("DATABASE_URL")
+}
+
+model User {
+  id              String    @id @default(cuid())
+  email           String    @unique
+  name            String
+  passwordHash    String
+  celular         String?   @unique
+  emailVerifiedAt DateTime?
+  phoneVerifiedAt DateTime?
+  isSuperAdmin    Boolean   @default(false)
+  disabledAt      DateTime?
+  failedLogins    Int       @default(0)
+  lockedUntil     DateTime?
+  renewalReminders Boolean  @default(true)
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  sessions      Session[]
+  tokens        AuthToken[]
+  subscription  Subscription?
+  events        BillingEvent[]
+}
+
+model Session {
+  id         String    @id // sha256 do token do cookie
+  userId     String
+  csrfToken  String
+  ip         String?
+  userAgent  String?
+  createdAt  DateTime  @default(now())
+  lastSeenAt DateTime?
+  expiresAt  DateTime
+  user       User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId])
+}
+
+/// RESET_PASSWORD (1 h, uso único)
+model AuthToken {
+  id        String    @id @default(cuid())
+  userId    String
+  kind      String
+  tokenHash String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  ip        String?
+  createdAt DateTime  @default(now())
+  user      User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, kind])
+}
+
+/// Cadastro em andamento: a conta só nasce depois de confirmar o e-mail (código) e o celular (código).
+model PendingSignup {
+  id             String    @id @default(cuid())
+  tokenHash      String    @unique
+  email          String
+  name           String
+  passwordHash   String
+  celular        String
+  existingUser   Boolean   @default(false)
+  codeHash       String
+  attempts       Int       @default(0)
+  sends          Int       @default(1)
+  lastSentAt     DateTime  @default(now())
+  expiresAt      DateTime
+  emailVerifiedAt DateTime?
+  phoneCodeHash  String?
+  phoneAttempts  Int       @default(0)
+  phoneSends     Int       @default(0)
+  phoneLastSentAt DateTime?
+  phoneExpiresAt DateTime?
+  ip             String?
+  createdAt      DateTime  @default(now())
+
+  @@index([email])
+}
+
+/// Uma assinatura por usuário. status gravado: TRIAL | ATIVA | BLOQUEADA (VENCIDA é calculada pelo vencimento, na hora).
+model Subscription {
+  id         String   @id @default(cuid())
+  userId     String   @unique
+  status     String   @default("TRIAL")
+  cycle      String   @default("MENSAL")
+  validUntil DateTime
+  source     String   @default("TRIAL")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+  user       User     @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([validUntil])
+}
+
+/// Histórico de cobrança: TRIAL | MP | MANUAL | MP_ESTORNO | BLOCK | UNBLOCK. mpPaymentId único = idempotência do webhook.
+model BillingEvent {
+  id             String    @id @default(cuid())
+  userId         String
+  kind           String
+  cycle          String?
+  amountCents    Int?
+  mpPaymentId    String?   @unique
+  actorUserId    String?
+  prevValidUntil DateTime?
+  newValidUntil  DateTime?
+  createdAt      DateTime  @default(now())
+  user           User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([userId, createdAt])
+  @@index([kind, createdAt])
+}
+
+/// Configurações editáveis pelo Master (linha única "default").
+model PlatformSettings {
+  id         String   @id @default("default")
+  priceCents Int      @default(1500)
+  trialDays  Int      @default(2)
+  updatedAt  DateTime @updatedAt
+}
+
+/// Lembrete de vencimento por e-mail: uma linha por (usuário, aviso, vencimento) — nunca envia duas vezes.
+model RenewalReminder {
+  id         String    @id @default(cuid())
+  userId     String
+  kind       String
+  validUntil DateTime
+  status     String    @default("ENVIANDO")
+  attempts   Int       @default(1)
+  sentAt     DateTime?
+  lastError  String?
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+
+  @@unique([userId, kind, validUntil])
+}

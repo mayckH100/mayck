@@ -2,3 +2,9 @@ node_modules
 dist
 *.log
 .DS_Store
+build
+prisma/sqlite
+*.db
+*.db-journal
+.env
+.test-db

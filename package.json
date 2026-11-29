@@ -1,23 +1,40 @@
 {
   "name": "minha-caixa-kofre",
   "private": true,
-  "version": "0.1.0",
+  "version": "2.0.0",
   "type": "module",
   "scripts": {
     "dev": "vite",
+    "dev:api": "npm run db:sqlite && SQLITE_URL=file:./dev.db prisma db push --schema prisma/sqlite/schema.prisma --skip-generate && SQLITE_URL=file:./dev.db tsx watch server/index.ts",
+    "db:sqlite": "node scripts/sqlite-schema.mjs && prisma generate --schema prisma/sqlite/schema.prisma",
+    "db:pg": "prisma generate --schema prisma/schema.prisma",
     "build": "tsc --noEmit && vite build",
+    "build:server": "tsc -p tsconfig.server.json",
+    "build:render": "npm run db:pg && npm run build && npm run build:server",
+    "start": "prisma migrate deploy --schema prisma/schema.prisma && node build/server/index.js",
     "preview": "vite preview",
-    "test": "vitest run"
+    "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
+    "test": "npm run db:sqlite && vitest run",
+    "db:migration:sql": "prisma migrate diff --from-empty --to-schema-datamodel prisma/schema.prisma --script"
   },
   "dependencies": {
+    "@prisma/client": "^6.19.3",
     "@zxing/browser": "^0.1.5",
     "@zxing/library": "^0.21.3",
+    "bcryptjs": "^3.0.3",
+    "cookie-parser": "^1.4.7",
     "dexie": "^4.4.7",
     "dexie-react-hooks": "^1.1.7",
+    "express": "^4.22.3",
+    "express-rate-limit": "^7.5.1",
+    "helmet": "^8.3.0",
+    "nodemailer": "^7.0.13",
     "pdfjs-dist": "^4.10.38",
+    "prisma": "^6.19.3",
     "react": "^18.3.1",
     "react-dom": "^18.3.1",
-    "recharts": "^2.15.4"
+    "recharts": "^2.15.4",
+    "zod": "^3.25.76"
   },
   "devDependencies": {
     "@types/node": "^22.20.7",
@@ -28,5 +45,8 @@
     "typescript": "^5.9.3",
     "vite": "^7.3.8",
     "vitest": "^3.2.7"
+  },
+  "engines": {
+    "node": ">=22"
   }
 }
