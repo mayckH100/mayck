@@ -113,6 +113,9 @@ describe('ERP · leitura unificada, balcão por etiqueta e localizar pedido (v1.
     expect(d.pedido.balcao).toBe(true);
     const it = d.pedido.itens.find((i: any) => i.descricao.includes('Leite'));
     expect(it.lotes.map((l: any) => l.numero)).toEqual([loteNovo.numero]);
+    // v1.59.2: o total da linha sumia do recibo (aparecia "R$ NaN").
+    expect(Number.isInteger(it.totalCents)).toBe(true);
+    expect(Number.isInteger(it.precoUnitCents)).toBe(true);
     expect(d.pedido.pagamentos).toEqual([{ forma: 'DINHEIRO', valorCents: vendaLote.totalCents }]);
     // v1.56.2: produto antigo com unidade numérica ("30") não pode sair como "1 30" no recibo.
     const pid = (await prisma.erpPedidoItem.findFirst({ where: { pedidoId: vendaLote.id } }))!.produtoId;

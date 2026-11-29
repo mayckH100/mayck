@@ -32,6 +32,12 @@ describe('cancelar venda faturada/entregue', () => {
     expect(r.body.statusOperacional).toBe('CANCELADO');
     expect(r.body.acoes).toEqual([]);
     expect(await saldo()).toBe(10_000);
+    // v1.57.1: volta para o mesmo lote/endereço, mas em quarentena (não fica disponível até a qualidade liberar).
+    const sd = await prisma.erpSaldo.findFirstOrThrow({ where: { orgId, produtoId: caneta.id } });
+    expect(sd.quarentenaMil).toBe(1_000);
+    expect((await owner.get(`/api/erp/vendas/balcao/ler?codigo=CAN`)).body.produto.saldo.disponivelMil).toBe(9_000);
+    const movQ = await prisma.erpMovimento.findFirst({ where: { orgId, produtoId: caneta.id, tipo: 'QUARENTENA', docId: v.id } });
+    expect(movQ?.motivo).toContain('Cliente desistiu');
 
     const tits = await prisma.erpTitulo.findMany({ where: { orgId, docTipo: 'pedido_venda', docId: v.id } });
     expect(tits.length).toBeGreaterThan(0);
@@ -49,5 +55,20 @@ describe('cancelar venda faturada/entregue', () => {
     const r = await owner.post(`/api/erp/vendas/pedidos/${v.id}/acao`, { evento: 'CANCELAR_VENDA', motivo: 'Erro' });
     expect(r.status).toBe(400);
     expect(r.body.error).toContain('NF-e');
+  });
+
+  it('qualidade: libera parte e descarta o resto, com motivo no rastreio', async () => {
+    const sd = await prisma.erpSaldo.findFirstOrThrow({ where: { orgId, produtoId: caneta.id } });
+    expect(sd.quarentenaMil).toBe(1_000);
+    expect((await owner.post(`/api/erp/estoque/saldos/${sd.id}/qualidade`, { acao: 'DESCARTAR', qtdMil: 500 })).status).toBe(400);
+    expect((await owner.post(`/api/erp/estoque/saldos/${sd.id}/qualidade`, { acao: 'LIBERAR', qtdMil: 2_000 })).status).toBe(400);
+    const lib = await owner.post(`/api/erp/estoque/saldos/${sd.id}/qualidade`, { acao: 'LIBERAR', qtdMil: 500, motivo: 'Inspecionado' });
+    expect(lib.status).toBe(200);
+    expect(lib.body.quarentenaMil).toBe(500);
+    const desc = await owner.post(`/api/erp/estoque/saldos/${sd.id}/qualidade`, { acao: 'DESCARTAR', qtdMil: 500, motivo: 'Produto com defeito' });
+    expect(desc.status).toBe(200);
+    expect(desc.body).toMatchObject({ quarentenaMil: 0, fisicoMil: sd.fisicoMil - 500 });
+    const m = await prisma.erpMovimento.findFirst({ where: { orgId, docTipo: 'qualidade', qtdMil: -500 } });
+    expect(m?.motivo).toContain('Produto com defeito');
   });
 });
