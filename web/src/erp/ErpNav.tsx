@@ -43,6 +43,8 @@ export const ERP_ITENS: ErpItem[] = [
   { to: '/erp/alertas', label: 'Alertas', areas: ['erp_relatorios'] },
   // v1.54.0: logo e dados da empresa nos documentos impressos (só Proprietário/Administrador).
   { to: '/erp/documentos-impressos', label: 'Documentos impressos', roles: ['OWNER', 'ADMIN'] },
+  // v1.60.0: documentos da empresa com vencimento e aviso por WhatsApp e e-mail.
+  { to: '/erp/documentos-empresa', label: 'Documentos da empresa', roles: ['OWNER', 'ADMIN'] },
 ];
 /** Aba ativa: a rota mais específica que bate (ex.: /erp/pedidos/123 → Pedidos; /erp/pedidos/localizar → Localizar pedido). */
 /**
