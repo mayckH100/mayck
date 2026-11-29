@@ -21,6 +21,24 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.60.0',
+    data: '29/11/2026',
+    titulo: 'Documentos da empresa com aviso de vencimento',
+    itens: [
+      'Nova tela Documentos da empresa no ERP: guarde cartão CNPJ, inscrição estadual e municipal, contrato social, alvará, AVCB dos bombeiros, licenças, certificado digital e certidões, com o arquivo (PDF ou foto).',
+      'Cada documento tem data de vencimento, que você troca quando renovar.',
+      'Aviso no WhatsApp e no e-mail do proprietário: 30 dias antes (você escolhe quantos), com 15, 7 e 1 dia, no dia e depois de vencido.',
+    ],
+  },
+  {
+    versao: '1.59.3',
+    data: '29/11/2026',
+    titulo: 'Financeiro mais firme com datas erradas',
+    itens: [
+      'Na lista de contas e no DRE, uma data de filtro inválida agora mostra o aviso "Período inválido" em vez de dar erro.',
+    ],
+  },
+  {
     versao: '1.59.2',
     data: '27/11/2026',
     titulo: 'Correção do total do item no recibo',

@@ -141,10 +141,14 @@ export function createApp() {
     app.use('/api/__e2e__', e2eRouter(outbox));
   }
 
-  app.use(express.json({ limit: '1mb' }));
+  // v1.60.0: documentos da empresa aceitam arquivo de até 5 MB (em base64, ~7 MB): o corpo grande só é lido depois da sessão.
+  const json1mb = express.json({ limit: '1mb' });
+  const ROTA_DOC_EMPRESA = '/api/erp/empresa/documentos';
+  app.use((req, res, next) => (req.path.startsWith(ROTA_DOC_EMPRESA) ? next() : json1mb(req, res, next)));
   app.use(cookieParser());
   app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: () => config.API_RATE_LIMIT, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Muitas requisições. Aguarde um instante.' } }));
   app.use('/api', loadSession, csrfProtection);
+  app.use(ROTA_DOC_EMPRESA, requireOrg, express.json({ limit: '8mb' }));
 
   app.use('/api/auth', authRouter);
   app.use('/api/public/indica', publicReferralRouter); // programa de indicação: o código existe? (sem login)

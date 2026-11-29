@@ -15,6 +15,7 @@ import { maybeDailyBackup, backupAutoEnabled } from './lib/backup.js';
 import { tickAgendaReminders } from './agenda/service.js';
 import { tickHandoffAlerts } from './whatsapp/handoffAlerts.js';
 import { tickAlertasErp } from './erp/alertas/alertas.js';
+import { tickDocumentosEmpresa } from './erp/empresa/documentos.routes.js';
 import { tickRelatorioDiario } from './erp/relatorios/relatorio.js';
 import { tickRenewalReminders } from './billing/reminders.js';
 import { tickDownAlerts, maybeDownDigest } from './whatsapp/downAlerts.js';
@@ -64,7 +65,7 @@ if (config.ENABLE_SCHEDULER === 'true') {
   setInterval(() => {
     if (erpAlertaRunning) return;
     erpAlertaRunning = true;
-    tickAlertasErp().then(() => tickRelatorioDiario()).then(() => tickPrazosCompras()).catch((e) => console.error('[erp-alertas]', (e as Error).message)).finally(() => { erpAlertaRunning = false; });
+    tickAlertasErp().then(() => tickDocumentosEmpresa()).then(() => tickRelatorioDiario()).then(() => tickPrazosCompras()).catch((e) => console.error('[erp-alertas]', (e as Error).message)).finally(() => { erpAlertaRunning = false; });
   }, 5 * 60_000).unref();
   // Lembrete de vencimento (teste/plano) por e-mail ao titular, N dias antes; fora do horário 21h–8h (a cada 15 min).
   let reminderRunning = false;
