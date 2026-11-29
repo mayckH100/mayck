@@ -21,6 +21,16 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.61.0',
+    data: '29/11/2026',
+    titulo: 'Personalize o menu',
+    itens: [
+      'Nova tela Personalizar menu (Gestão e Perfil, para proprietário e administrador): esconda apps (MCK ERP, MCKBOT, MCK Mensagens), abas do ERP e itens do menu que você não usa.',
+      'Você escolhe o que fica à mostra para você e os administradores e, separado, para os funcionários.',
+      'É só aparência: o acesso de cada funcionário continua em Equipe. O botão "Mostrar tudo" desfaz.',
+    ],
+  },
+  {
     versao: '1.60.0',
     data: '29/11/2026',
     titulo: 'Documentos da empresa com aviso de vencimento',
