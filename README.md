@@ -1,7 +1,11 @@
 # Minha Caixa Kofre (MCK)
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
-Todos os dados ficam **somente no aparelho** (IndexedDB): não há servidor, conta nem envio de dados.
+
+**Versão 2.0.0**: conta com login, assinatura paga (R$ 15/mês, 2 dias grátis) e alertas por WhatsApp/e-mail.
+Os **dados financeiros continuam no aparelho** (IndexedDB). O servidor guarda só a conta (nome, e-mail, celular,
+foto), a assinatura, os pagamentos e as configurações — e, **apenas se a pessoa ligar os Alertas e autorizar**,
+uma cópia mínima das contas (descrição, valor, vencimento, status, categoria) e o total gasto no mês.
 
 ## O que o app faz
 
@@ -19,36 +23,71 @@ Todos os dados ficam **somente no aparelho** (IndexedDB): não há servidor, con
   - envio do **PDF do boleto**: extrai a linha digitável do texto com pdf.js; se não achar (ex.: PDF escaneado), avisa e pede a digitação.
 - **Pop-up de pendências no centro da tela** ao abrir o app e ao voltar para ele: contas vencidas, vencendo hoje e nos próximos 3 dias, com “Pagar agora (anexar comprovante)” e “Lembrar depois” (adia por 2 horas). Notificação do navegador opcional (ativada em “Mais”).
 - **Backup**: exportar/importar um arquivo JSON com tudo, inclusive os comprovantes em base64 (para trocar de celular).
-- **Em breve**: tela informativa sobre consulta automática de boletos (DDA/Open Finance) e pendências no CPF — sem nenhuma integração nesta versão.
+- **Em breve**: novidades da 2.0 e o que vem depois (dados na nuvem, DDA/Open Finance, pendências no CPF) — sem integração.
+
+### Novo na 2.0 (fluxos copiados/adaptados do MCKBOT)
+
+- **Cadastro** (nome, e-mail, celular, senha com bcrypt) → **código de 6 dígitos no e-mail** → **código de 6 dígitos no
+  celular** (WhatsApp Cloud API ou SMS Twilio). A conta só nasce depois dos dois códigos e já começa o **teste grátis de
+  2 dias**, sem cartão. Códigos valem 15 min, 5 tentativas, reenvio após 60 s. E-mail já cadastrado recebe o aviso
+  “você já tem conta” (não revela quais e-mails existem).
+- **Login** por e-mail ou celular; sessão em **cookie httpOnly** (30 dias, hash HMAC no banco) com proteção CSRF;
+  bloqueio de 15 min após 5 senhas erradas; limites de tentativas por IP/e-mail.
+- **Esqueci minha senha**: link por e-mail válido por **1 hora, uso único**; ao trocar, encerra todas as sessões.
+- **Planos públicos** na tela de login (preço e dias de teste lidos do servidor, os mesmos que o Master edita).
+- **Assinatura pelo Mercado Pago** (mesma conta CNPJ do MCKBOT), Pix e cartão via **Checkout Pro**: pagamento
+  aprovado soma 1 mês a partir do vencimento (ou de agora, se já venceu). Ao vencer, a conta fica **VENCIDA na hora**
+  (sem cron) e o app mostra a tela de assinatura com **Pagar** — mas **Exportar backup** continua disponível.
+  Webhook com validação **x-signature** (`MP_WEBHOOK_SECRET`), **idempotente por payment id**, e o pagamento é sempre
+  **consultado na API do MP** antes de ativar. Estorno/chargeback/cancelamento **desfaz o ciclo**. O retorno do checkout
+  (`?payment_id=`) também confirma na hora. Lembrete por e-mail 1 dia antes de vencer (8h–21h).
+- **Offline**: o status da assinatura fica em cache por até 72 h (nunca além do vencimento) e é revalidado ao abrir com
+  internet, ao voltar para o app e ao reconectar.
+- **Master** (`SUPERADMIN_EMAILS`, e-mail confirmado): acesso livre sem pagar e **Painel Master** com totais
+  (assinantes ativos, em teste, vencidas/bloqueadas, receita do mês), lista com busca e filtro (nome, e-mail,
+  status, vencimento, último pagamento), **renovar +1 mês**, **bloquear/desbloquear**, **preço** e **dias de teste**.
+- **Perfil**: editar nome, trocar senha (pede a atual; encerra as outras sessões), **foto** (reduzida no aparelho para
+  até 512×512; o servidor confere os bytes e aceita até 300 KB; guardada no banco).
+- **Alertas** (Perfil → Alertas): conectar o **WhatsApp** com **opt-in explícito** e código (ou usar o celular já
+  confirmado no cadastro), escolher **canais** (WhatsApp, e-mail) e **avisos**: conta/parcela perto de vencer (dias
+  antes configurável, padrão 3, e no dia), **boleto novo cadastrado** e **limite de gastos** (mensal geral e por
+  categoria; aviso em 80% e acima de 100%). O painel mostra quanto já foi gasto do limite.
+  Com **consentimento na tela**, o app sincroniza só o mínimo; retirar a autorização apaga a cópia do servidor.
+  Um **agendador interno** (a cada 15 min) dispara os avisos, **no máximo um por conta, por tipo e por dia**
+  (registro único gravado antes do envio), entre 8h e 21h.
 
 Moeda em BRL, datas em dd/mm/aaaa (o campo de data usa esse formato em qualquer idioma do navegador), “hoje” calculado no fuso America/Sao_Paulo.
 
 ## Tecnologias
 
-Vite + React + TypeScript · Dexie (IndexedDB) · Recharts · @zxing/browser · pdfjs-dist · Vitest.
-O service worker é gerado no build por um plugin pequeno em `vite.config.ts` (sem dependências extras).
+Front: Vite + React + TypeScript · Dexie (IndexedDB) · Recharts · @zxing/browser · pdfjs-dist.
+Servidor (`server/`): Node 22 + TypeScript + Express + Prisma (PostgreSQL em produção, SQLite nos testes) ·
+bcryptjs · zod · helmet · express-rate-limit · nodemailer. Testes: Vitest + Supertest.
+Um único Web Service serve a API em `/api` e o app (`dist/`) na raiz. `GET /healthz` e `GET /api/versao`.
 
-## Como rodar
+## Como rodar (desenvolvimento)
 
-Pré-requisito: Node.js 20 ou mais novo.
+Pré-requisito: Node.js 22.
 
 ```bash
 npm install
-npm run dev        # desenvolvimento em http://localhost:5173
-npm test           # testes unitários (Vitest)
-npm run build      # gera a versão final em dist/
-npm run preview    # serve o dist/ em http://localhost:4173
+npm run dev:api    # API em http://localhost:3000 (SQLite local em prisma/sqlite/dev.db)
+npm run dev        # app em http://localhost:5173 (chama a API pelo proxy do Vite)
+npm test           # testes do app e do servidor (unitários + integração)
+npm run typecheck  # TypeScript do app e do servidor
 ```
 
-> A câmera e a instalação como app exigem **HTTPS** (ou `localhost`). Para testar no celular na mesma rede,
-> use a versão publicada (abaixo) ou um túnel HTTPS.
+Em dev, **e-mails e códigos aparecem no console da API** (nada é enviado). Para virar Master localmente,
+rode a API com `SUPERADMIN_EMAILS=seu@email.com`.
+
+> A câmera e a instalação como app exigem **HTTPS** (ou `localhost`).
 
 ### Testes de ponta a ponta (opcional)
 
-`scripts/e2e-screenshots.mjs` usa Playwright para percorrer o app (renda, parcelamento, boleto, PDF, pop-up,
-baixa com comprovante, backup, offline) e salvar screenshots em `screenshots/`. Playwright não é dependência do
-projeto; para usar: `npm i -D playwright && npx playwright install chromium`, rode `npm run preview` e, em outro
-terminal, `node scripts/e2e-screenshots.mjs` (ajuste `BASE`/`OUT` se precisar).
+Playwright não é dependência do projeto (`npm i -D playwright && npx playwright install chromium`).
+- `scripts/e2e-conta.mjs`: sobe o servidor compilado com SQLite e percorre login, cadastro com os dois códigos,
+  alertas, assinatura vencida, Master e “Esqueci minha senha” (`npm run build && npm run build:server && node scripts/e2e-conta.mjs`).
+- `scripts/e2e-screenshots.mjs`: fluxo das funções financeiras (versão 0.1).
 
 ## Instalar no Android
 
@@ -56,26 +95,46 @@ terminal, `node scripts/e2e-screenshots.mjs` (ajuste `BASE`/`OUT` se precisar).
 2. Menu ⋮ → **Instalar app** (ou “Adicionar à tela inicial”).
 3. O Kofre abre em tela cheia e funciona sem internet.
 
-## Publicar de graça (quando quiser)
+## Publicar no Render (grátis) com PostgreSQL grátis (Supabase)
 
-O app é 100% estático: basta publicar a pasta `dist/`. O `base: './'` no `vite.config.ts` permite servir na raiz
-ou em subpasta.
+1. **Banco**: crie um projeto grátis no [Supabase](https://supabase.com) → *Project Settings → Database →
+   Connection string* (URI, porta 5432, modo *Session*). Essa é a `DATABASE_URL`.
+2. Suba o projeto para um repositório no GitHub.
+3. No Render: **New → Blueprint** e aponte para o repositório (usa o `render.yaml`: Web Service Node, plano free,
+   `npm ci && npm run build:render`, `npm start`, health check `/healthz`). Ou crie um **Web Service** manualmente
+   com esses mesmos comandos.
+4. Preencha as variáveis (lista completa em `.env.example`):
+   `DATABASE_URL`, `SESSION_SECRET` (o blueprint gera), `PUBLIC_URL` (ex.: `https://minha-caixa-kofre.onrender.com`),
+   `SUPERADMIN_EMAILS=maycksilvacf@gmail.com`, `MP_ACCESS_TOKEN`, `MP_WEBHOOK_SECRET`, `BREVO_API_KEY` (ou `SMTP_*`),
+   `SMTP_FROM`, `PHONE_VERIFY_PROVIDER`, `WHATSAPP_TOKEN`, `WHATSAPP_PHONE_NUMBER_ID`.
+5. O `npm start` aplica as migrações (`prisma migrate deploy`) e sobe o servidor.
+6. **Mercado Pago** (mesma conta do MCKBOT): em *Suas integrações → (aplicação) → Webhooks*, cadastre
+   `<PUBLIC_URL>/api/billing/mp/webhook` com o evento **Pagamentos** e copie a *assinatura secreta* para
+   `MP_WEBHOOK_SECRET`. Os pagamentos do Kofre usam a referência `kofre|…`, então não se misturam com os do MCKBOT.
+7. Entre com o e-mail do Master (depois de confirmar o e-mail no cadastro) e ajuste preço/teste no Painel Master.
 
-### Opção 1 — Render (Static Site, plano gratuito)
+> Render Free “dorme” sem acesso: o agendador de alertas e lembretes roda quando o serviço está acordado
+> (na próxima rodada, os avisos pendentes do dia saem). Para avisos pontuais, use um monitor (ex.: UptimeRobot)
+> chamando `/healthz` a cada 10–15 min, ou um plano pago.
 
-1. Suba o projeto para um repositório no GitHub.
-2. No Render: **New → Static Site** e conecte o repositório.
-3. Build Command: `npm ci && npm run build` · Publish Directory: `dist`.
-4. (Opcional) Em *Headers*, adicione para `/sw.js`: `Cache-Control: no-cache`, para as atualizações chegarem rápido.
+### Modelos do WhatsApp para aprovar na Meta (WhatsApp Manager → Modelos de mensagem, idioma pt_BR)
 
-### Opção 2 — GitHub Pages
+| Nome | Categoria | Corpo sugerido (variáveis) |
+|---|---|---|
+| `kofre_codigo_verificacao` | Autenticação | `{{1}} é o seu código de verificação.` + botão “Copiar código” (código do cadastro e da conexão do WhatsApp) |
+| `kofre_conta_vence` | Utilidade | `Olá, {{1}}! Sua conta {{2}} de {{3}} vence {{5}}, em {{4}}. Abra o Minha Caixa Kofre para conferir.` |
+| `kofre_conta_vence_hoje` | Utilidade | `Olá, {{1}}! Sua conta {{2}} de {{3}} vence hoje. Depois de pagar, marque como paga no app.` |
+| `kofre_boleto_novo` | Utilidade | `Olá, {{1}}! O boleto {{2}} de {{3}} foi cadastrado. Próximo vencimento: {{4}}.` |
+| `kofre_limite_gastos` | Utilidade | `Olá, {{1}}! Você já usou {{2}} do seu limite de gastos {{3}}: {{4}} de {{5}} neste mês.` |
 
-1. Suba o projeto para um repositório no GitHub.
-2. Em **Settings → Pages**, escolha *GitHub Actions* e use um workflow que rode `npm ci && npm run build` e
-   publique `dist/` (ex.: actions `actions/upload-pages-artifact` + `actions/deploy-pages`).
-3. O endereço fica `https://SEU-USUARIO.github.io/NOME-DO-REPO/` — funciona por causa do `base: './'`.
+A ordem das variáveis precisa ser exatamente essa. Se a Meta aprovar com outro nome, informe-o em
+`WHATSAPP_TEMPLATE_CODIGO`, `WHATSAPP_TEMPLATE_VENCE`, `WHATSAPP_TEMPLATE_VENCE_HOJE`, `WHATSAPP_TEMPLATE_BOLETO_NOVO`
+ou `WHATSAPP_TEMPLATE_LIMITE`. Remetente: o número da empresa na Cloud API (`WHATSAPP_PHONE_NUMBER_ID`).
 
-Ambas as opções dão HTTPS automaticamente (necessário para câmera, instalação e service worker).
+### Só o app, sem servidor (versão 0.1)
+
+A versão 0.1 (commit `b540b57`) era 100% estática e podia ser publicada como Static Site. A 2.0 precisa do
+Web Service acima.
 
 ## Estrutura
 
@@ -95,9 +154,20 @@ src/
     db.ts           schema Dexie
     __tests__/      testes Vitest
   components/     UI reutilizável (modal, campos, comprovante, leitor de boleto)
-  pages/          Painel, Contas, Nova conta, Rendas, Mais, Em breve
-  sw-template.js  service worker (lista de arquivos injetada no build)
+  pages/          Painel, Contas, Nova conta, Rendas, Mais, Em breve, Perfil, Alertas, Master
+  auth/           login, cadastro com códigos, esqueci/redefinir senha, porta de entrada (AuthGate), tela de assinatura
+  lib/api.ts      cliente da API (CSRF) · lib/session.ts cache offline da assinatura · lib/sync.ts sincronização mínima
+  sw-template.js  service worker (lista de arquivos injetada no build; nunca guarda /api)
 public/           manifest, ícones (cofre com “K”, SVG + PNG)
+server/
+  auth/           cadastro (código e-mail + celular), login, sessão/CSRF, esqueci senha, Master (SUPERADMIN_EMAILS)
+  billing/        Mercado Pago (Checkout Pro, webhook x-signature), regras da assinatura, lembrete de vencimento
+  master/         Painel Master
+  perfil/         nome, senha, foto
+  alertas/        configuração, WhatsApp com opt-in, sincronização mínima, agendador idempotente
+  lib/            e-mail (Brevo/SMTP), WhatsApp Cloud API, código por WhatsApp/SMS, utilidades
+  __tests__/      integração (Supertest + SQLite, Mercado Pago/WhatsApp/e-mail simulados)
+prisma/           schema PostgreSQL + migrações (o SQLite dos testes é gerado a partir dele)
 ```
 
 ## Limitações conhecidas
@@ -105,5 +175,7 @@ public/           manifest, ícones (cofre com “K”, SVG + PNG)
 - Boletos de arrecadação (48 dígitos) não têm campo padrão de vencimento; o app tenta reconhecer uma data
   AAAAMMDD no campo livre e marca como “estimado”. Se não achar, informe a data manualmente.
 - O fator de vencimento repete após 22/02/2025; o app escolhe a data (base antiga ou nova) mais próxima de hoje.
-- Avisos com o app fechado (push) exigiriam servidor; nesta versão o aviso aparece ao abrir/voltar ao app.
-- Os dados vivem no navegador do aparelho: limpar dados do Chrome apaga tudo. Faça backup.
+- Avisos com o app fechado chegam pelos Alertas (WhatsApp/e-mail), que dependem da sincronização mínima: mudanças
+  feitas offline só chegam ao servidor quando o app abre com internet.
+- Os dados financeiros vivem no navegador do aparelho: limpar dados do Chrome apaga tudo. Faça backup.
+- Sem e-mail configurado em produção, cadastro e “Esqueci minha senha” não funcionam (o código não chega).
