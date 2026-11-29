@@ -12,6 +12,7 @@ import { cobrancaCartaoRouter, maquininhasRouter } from './maquininhas/maquininh
 import { importacaoRouter } from './importacao/importacao.routes.js';
 import { Router } from 'express';
 import { documentosRouter } from './documentos/documentos.routes.js';
+import { documentosEmpresaRouter } from './empresa/documentos.routes.js';
 import { ah } from '../lib/http.js';
 import { orgOf } from '../auth/session.js';
 import { erpLiberado, erpPlanoMsg, planosComErp } from '../billing/erpAccess.js';
@@ -77,6 +78,8 @@ erpRouter.use('/relatorios', requireErpArea('erp_relatorios'), relatoriosRouter)
 erpRouter.use('/io', importacaoRouter);
 // v1.54.0: cabeçalho dos documentos impressos (logo e dados da empresa); leitura para todo o ERP, escrita só OWNER/ADMIN.
 erpRouter.use('/documentos', documentosRouter);
+// v1.60.0: documentos da empresa (cartão CNPJ, alvará, AVCB...) com vencimento e aviso.
+erpRouter.use('/empresa/documentos', documentosEmpresaRouter);
 
 /** Chamado na subida do servidor (fora dos testes). */
 export function iniciarErp() { iniciarDespachante(); }
