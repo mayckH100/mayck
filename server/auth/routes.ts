@@ -1,4 +1,5 @@
 import { Router } from 'express';
+import { limparLayout } from '../lib/layoutMenu.js';
 import { weeklyReportPref } from '../lib/weeklyReport.js';
 import bcrypt from 'bcryptjs';
 import { z } from 'zod';
@@ -80,7 +81,7 @@ export async function meResponse(userId: string, orgId: string | null, csrfToken
     cadastroPendente: needsCadastro(user, (current?.role ?? null) as never) ? { documento: !user.documento, celular: !user.celular } : null,
     isSuperAdmin: user.isSuperAdmin,
     subscriptions,
-    org: current ? { id: current.org.id, name: current.org.name, plan: current.org.plan, timezone: current.org.timezone, backupPhone: current.org.backupPhone, handoffAlertMinutes: current.org.handoffAlertMinutes, handoffNotifyPhones: orgNotifyPhones(current.org) } : null,
+    org: current ? { id: current.org.id, name: current.org.name, plan: current.org.plan, timezone: current.org.timezone, backupPhone: current.org.backupPhone, handoffAlertMinutes: current.org.handoffAlertMinutes, handoffNotifyPhones: orgNotifyPhones(current.org), layoutMenu: limparLayout(current.org.layoutMenu) } : null,
     role: current?.role ?? null,
     // Módulos e canais que o membro pode usar (o menu esconde o resto; o servidor bloqueia de verdade).
     access: current ? (() => { const a = accessOf(current.role as Role, current); return { modules: effectiveModules(current.role as Role, a), channelIds: a.channelIds }; })() : null,
