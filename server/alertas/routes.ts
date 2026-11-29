@@ -109,11 +109,11 @@ const syncSchema = z.object({
   bills: z.array(z.object({
     localId: z.string().min(1).max(40), description: z.string().trim().min(1).max(120), totalCents: cents,
     hasBoleto: z.boolean().default(false), category: z.string().max(40).nullish(), createdAt: z.number().int().positive(),
-  })).max(MAX_ITEMS),
+  }).strict()).max(MAX_ITEMS),
   installments: z.array(z.object({
     localId: z.string().min(1).max(40), billLocalId: z.string().min(1).max(40), description: z.string().trim().min(1).max(140),
     amountCents: cents, dueDate: isoDate, paid: z.boolean(), category: z.string().max(40).nullish(),
-  })).max(MAX_ITEMS * 4),
+  }).strict()).max(MAX_ITEMS * 4),
 }).strict(); // nada além do mínimo combinado (sem boleto/linha digitável, banco, comprovantes ou rendas)
 
 /** Substitui a cópia mínima do usuário pelo estado atual do aparelho. Exige consentimento e assinatura ativa. */

@@ -93,9 +93,9 @@ export async function subscriptionView(userId: string, isSuperAdmin: boolean, no
   return { status, active: status === 'TRIAL' || status === 'ATIVA', validUntil: s.validUntil.toISOString(), source: s.source, priceCents, trialDays, lastPayment: last, checkedAt: now.toISOString() };
 }
 
-export async function isActive(userId: string, isSuperAdmin = false) {
+export async function isActive(userId: string, isSuperAdmin = false, now = new Date()) {
   if (isSuperAdmin) return true;
-  const st = effectiveStatus(await getSubscription(userId));
+  const st = effectiveStatus(await getSubscription(userId), now);
   return st === 'TRIAL' || st === 'ATIVA';
 }
 

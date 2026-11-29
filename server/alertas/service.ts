@@ -134,7 +134,7 @@ export async function processUser(userId: string, now = new Date()) {
   if (isQuietHours(now)) return r;
   const s = await prisma.alertSettings.findUnique({ where: { userId }, include: { user: true } });
   if (!s || !s.syncConsentAt || s.user.disabledAt) return r;
-  if (!(await isActive(userId, s.user.isSuperAdmin))) return r; // alertas param com a assinatura vencida/bloqueada
+  if (!(await isActive(userId, s.user.isSuperAdmin, now))) return r; // alertas param com a assinatura vencida/bloqueada
   const [bills, insts] = await Promise.all([
     prisma.syncedBill.findMany({ where: { userId } }),
     prisma.syncedInstallment.findMany({ where: { userId } }),
