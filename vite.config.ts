@@ -38,6 +38,8 @@ export default defineConfig({
   build: {
     chunkSizeWarningLimit: 1500,
   },
+  // Em dev, a API roda em http://localhost:3000 (npm run dev:api).
+  server: { proxy: { '/api': 'http://localhost:3000', '/healthz': 'http://localhost:3000' } },
   test: {
     environment: 'node',
   },

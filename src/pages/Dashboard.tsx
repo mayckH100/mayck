@@ -7,6 +7,7 @@ import { incomeOccurrences, monthlySummary, nextMonths } from '../lib/projection
 import { InstallmentRow } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
+import { LimitCard } from '../components/LimitCard';
 
 const compact = (cents: number) =>
   (cents / 100).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
@@ -56,10 +57,12 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
         </div>
       </header>
 
+      <LimitCard />
+
       {empty && (
         <div className="card onboarding">
           <h3>Bem-vindo ao seu Kofre 👋</h3>
-          <p>Comece cadastrando quanto você recebe e as contas que tem para pagar. Tudo fica guardado só neste celular.</p>
+          <p>Comece cadastrando quanto você recebe e as contas que tem para pagar. Seus dados financeiros ficam guardados neste celular.</p>
           <div className="row gap wrap">
             <button className="btn primary" onClick={() => goTo('rendas')}>Cadastrar renda</button>
             <button className="btn outline" onClick={() => newBill(false)}>Cadastrar conta</button>

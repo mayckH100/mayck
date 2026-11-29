@@ -12,6 +12,10 @@ import { Bills } from './pages/Bills';
 import { Incomes } from './pages/Incomes';
 import { NewBill } from './pages/NewBill';
 import { ComingSoon, More } from './pages/More';
+import { Perfil, Avatar } from './pages/Perfil';
+import { Alertas } from './pages/Alertas';
+import { Master } from './pages/Master';
+import { useSession } from './auth/session-context';
 
 const svg = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -24,10 +28,11 @@ const ICONS = {
   menu: svg('M4 6h16M4 12h16M4 18h16'),
 };
 
-type Tab = 'inicio' | 'contas' | 'rendas' | 'mais' | 'embreve';
+type Tab = 'inicio' | 'contas' | 'rendas' | 'mais' | 'embreve' | 'perfil' | 'alertas' | 'master';
 const SNOOZE_MS = 2 * 60 * 60 * 1000; // "Lembrar depois" = 2 horas
 
 export default function App() {
+  const { me, offline } = useSession();
   const [tab, setTab] = useState<Tab>('inicio');
   const [paying, setPaying] = useState<Installment | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
@@ -69,12 +74,20 @@ export default function App() {
         <div className="topbar">
           <img src="./icons/icon.svg" alt="" width={28} height={28} />
           <span className="brand">Minha Caixa <b>Kofre</b></span>
+          {offline && <span className="offline-pill" title="Usando o status salvo da assinatura">offline</span>}
+          <button className="avatar-btn" onClick={() => setTab('perfil')} aria-label="Abrir perfil"><Avatar me={me} size={32} /></button>
         </div>
+        {me.subscription.status === 'TRIAL' && me.subscription.validUntil && tab !== 'perfil' && (
+          <button className="trial-bar" onClick={() => setTab('perfil')}>Teste grátis até {new Date(me.subscription.validUntil).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Assinar</button>
+        )}
         <main>
           {tab === 'inicio' && <Dashboard goTo={setTab} />}
           {tab === 'contas' && <Bills />}
           {tab === 'rendas' && <Incomes />}
-          {tab === 'mais' && <More onComingSoon={() => setTab('embreve')} />}
+          {tab === 'mais' && <More onComingSoon={() => setTab('embreve')} onProfile={() => setTab('perfil')} onAlerts={() => setTab('alertas')} />}
+          {tab === 'perfil' && <Perfil onBack={() => setTab('mais')} onAlerts={() => setTab('alertas')} onMaster={() => setTab('master')} />}
+          {tab === 'alertas' && <Alertas onBack={() => setTab('perfil')} />}
+          {tab === 'master' && me.user.isSuperAdmin && <Master onBack={() => setTab('perfil')} />}
           {tab === 'embreve' && <ComingSoon onBack={() => setTab('mais')} />}
         </main>
         <nav className="tabbar" aria-label="Navegação">
@@ -90,7 +103,7 @@ export default function App() {
                 <span className="tab-icon">{icon}</span>
               </button>
             ) : (
-              <button key={key} className={`tab ${tab === key || (key === 'mais' && tab === 'embreve') ? 'on' : ''}`} onClick={() => setTab(key)}>
+              <button key={key} className={`tab ${tab === key || (key === 'mais' && ['embreve', 'perfil', 'alertas', 'master'].includes(tab)) ? 'on' : ''}`} onClick={() => setTab(key)}>
                 <span className="tab-icon">{icon}</span>
                 <span className="tab-label">{label}</span>
               </button>

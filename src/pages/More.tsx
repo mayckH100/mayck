@@ -1,11 +1,11 @@
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting, setSetting } from '../lib/db';
-import { exportBackup, importBackup } from '../lib/backup';
-import { todayISO } from '../lib/dates';
+import { importBackup } from '../lib/backup';
+import { downloadBackup } from '../lib/download';
 import { toast } from '../components/ui';
 
-export function More({ onComingSoon }: { onComingSoon: () => void }) {
+export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () => void; onProfile: () => void; onAlerts: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const types = useLiveQuery(() => db.incomeTypes.toArray(), []) ?? [];
@@ -15,17 +15,7 @@ export function More({ onComingSoon }: { onComingSoon: () => void }) {
   const doExport = async () => {
     setBusy(true);
     try {
-      const json = await exportBackup();
-      const blob = new Blob([json], { type: 'application/json' });
-      const url = URL.createObjectURL(blob);
-      const a = document.createElement('a');
-      a.href = url;
-      a.download = `minha-caixa-kofre-backup-${todayISO()}.json`;
-      document.body.appendChild(a);
-      a.click();
-      a.remove();
-      setTimeout(() => URL.revokeObjectURL(url), 2000);
-      await setSetting('lastBackup', Date.now());
+      await downloadBackup();
       toast('Backup gerado. Guarde o arquivo em local seguro (ex.: Google Drive).');
     } finally {
       setBusy(false);
@@ -73,6 +63,15 @@ export function More({ onComingSoon }: { onComingSoon: () => void }) {
     <section className="page">
       <header className="page-head"><h1>Mais</h1></header>
 
+      <button className="card as-link" onClick={onProfile}>
+        <strong>👤 Perfil e assinatura</strong>
+        <span className="muted">Nome, foto, senha, assinatura e sair</span>
+      </button>
+      <button className="card as-link" onClick={onAlerts}>
+        <strong>🔔 Alertas</strong>
+        <span className="muted">Avisos por WhatsApp e e-mail e limite de gastos do mês</span>
+      </button>
+
       <div className="card">
         <h3 className="card-title">Backup dos seus dados</h3>
         <p className="muted">Seus dados ficam só neste aparelho. Faça backup antes de trocar de celular ou limpar o navegador. O arquivo inclui os comprovantes.</p>
@@ -102,17 +101,17 @@ export function More({ onComingSoon }: { onComingSoon: () => void }) {
           <span>Notificação do navegador para contas vencendo</span>
           <input type="checkbox" checked={!!notifOn} onChange={toggleNotif} />
         </label>
-        <p className="muted small">O aviso aparece quando você abre o app. Avisos com o app fechado exigiriam um servidor, que esta versão não usa.</p>
+        <p className="muted small">O aviso do navegador aparece quando você abre o app. Para receber avisos com o app fechado (WhatsApp e e-mail), ligue os Alertas.</p>
       </div>
 
       <button className="card as-link coming" onClick={onComingSoon}>
         <strong>🚀 Em breve</strong>
-        <span className="muted">Consulta automática de boletos (DDA / Open Finance) e pendências no CPF</span>
+        <span className="muted">Seus dados na nuvem, boletos automáticos (DDA / Open Finance) e pendências no CPF</span>
       </button>
 
       <div className="card about">
         <h3 className="card-title">Sobre</h3>
-        <p className="muted small">Minha Caixa Kofre (MCK) · versão 0.1.0. Funciona offline e não envia seus dados para nenhum servidor. Para instalar no Android: menu do Chrome → “Instalar app” ou “Adicionar à tela inicial”.</p>
+        <p className="muted small">Minha Caixa Kofre (MCK) · versão 2.0.0. Funciona offline e seus dados financeiros ficam neste aparelho. A conta (nome, e-mail, celular e assinatura) fica no nosso servidor; os dados mínimos das contas só vão para lá se você ligar os Alertas. Para instalar no Android: menu do Chrome → “Instalar app” ou “Adicionar à tela inicial”.</p>
       </div>
     </section>
   );
@@ -125,20 +124,27 @@ export function ComingSoon({ onBack }: { onBack: () => void }) {
         <button className="link" onClick={onBack}>← Voltar</button>
       </header>
       <div className="card coming-big">
+        <p className="kicker">NOVIDADES DA VERSÃO 2.0</p>
+        <h1>Conta, assinatura e alertas</h1>
+        <ul>
+          <li>✅ Login com e-mail ou celular, confirmação por código e “Esqueci minha senha”.</li>
+          <li>✅ Assinatura de R$ 15/mês com teste grátis, Pix ou cartão pelo Mercado Pago.</li>
+          <li>✅ Alertas por WhatsApp e e-mail: conta vencendo, boleto novo e limite de gastos do mês.</li>
+          <li>✅ Perfil com foto, troca de senha e limite de gastos (geral e por categoria).</li>
+        </ul>
         <p className="kicker">EM BREVE</p>
-        <h1>Seus boletos chegando sozinhos</h1>
+        <h3>☁️ Seus dados na nuvem</h3>
+        <p>Hoje os dados financeiros ficam só no aparelho (com backup em arquivo). Em uma próxima versão, você poderá guardá-los com segurança na sua conta e usar em mais de um aparelho.</p>
         <h3>📥 Consulta automática de boletos (DDA / Open Finance)</h3>
         <p>
           O DDA (Débito Direto Autorizado) mostra todos os boletos emitidos no seu CPF. Com o Open Finance, você poderá autorizar,
           com segurança e quando quiser, que o Kofre busque esses boletos e já crie as contas a pagar, sem digitar nada.
         </p>
         <h3>🔍 Pendências no CPF</h3>
-        <p>
-          Consulta de dívidas e pendências registradas no seu CPF, para você saber o que precisa regularizar e incluir no seu planejamento.
-        </p>
+        <p>Consulta de dívidas e pendências registradas no seu CPF, para você saber o que precisa regularizar e incluir no seu planejamento.</p>
         <p className="muted small">
-          Estas funções ainda não estão disponíveis: nenhum dado é consultado ou enviado. Elas exigem parceiros autorizados pelo Banco Central
-          e um servidor seguro, previstos para uma versão futura. Até lá, use a leitura de boleto (linha digitável, câmera ou PDF).
+          Estas três funções ainda não estão disponíveis: nenhum dado é consultado. As consultas exigem parceiros autorizados pelo Banco Central.
+          Até lá, use a leitura de boleto (linha digitável, câmera ou PDF).
         </p>
       </div>
     </section>

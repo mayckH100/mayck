@@ -16,7 +16,10 @@ self.addEventListener('activate', (event) => {
 
 self.addEventListener('fetch', (event) => {
   const req = event.request;
-  if (req.method !== 'GET' || new URL(req.url).origin !== self.location.origin) return;
+  const url = new URL(req.url);
+  if (req.method !== 'GET' || url.origin !== self.location.origin) return;
+  // API e saúde do servidor: sempre rede, nunca cache (status da assinatura, login, foto de perfil).
+  if (url.pathname.startsWith('/api/') || url.pathname === '/healthz') return;
   // Navegação: tenta rede, cai para o index em cache (offline)
   if (req.mode === 'navigate') {
     event.respondWith(fetch(req).catch(() => caches.match('./', { ignoreSearch: true })));
