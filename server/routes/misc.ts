@@ -3,7 +3,8 @@ import { WEEKLY_PREF_ACTION } from '../lib/weeklyReport.js';
 import { z } from 'zod';
 import bcrypt from 'bcryptjs';
 import { prisma } from '../db.js';
-import { ah, HttpError } from '../lib/http.js';
+import { ah, HttpError, badRequest } from '../lib/http.js';
+import { limparLayout, erroDoLayout } from '../lib/layoutMenu.js';
 import { orgOf, requireRole, requireAuth } from '../auth/session.js';
 import { audit } from '../lib/audit.js';
 import rateLimit from 'express-rate-limit';
@@ -115,9 +116,17 @@ orgRouter.patch('/', requireRole('OWNER', 'ADMIN'), ah(async (req, res) => {
     alertTask: z.boolean().optional(),
     alertOrder: z.boolean().optional(),
     alertAiFailure: z.boolean().optional(),
+    // v1.61.0: Personalizar menu (só aparência; as permissões continuam em Equipe).
+    layoutMenu: z.unknown().optional(),
   }).parse(req.body);
-  const { handoffNotifyPhones, ...rest } = body;
+  const { handoffNotifyPhones, layoutMenu, ...rest } = body;
   const data: Record<string, unknown> = { ...rest };
+  if (layoutMenu !== undefined) {
+    const l = limparLayout(layoutMenu);
+    const erro = erroDoLayout(l);
+    if (erro) throw badRequest(erro);
+    data.layoutMenu = JSON.stringify(l);
+  }
   // Lista nova manda; backupPhone (antigo) fica igual ao 1º número para compatibilidade.
   if (handoffNotifyPhones !== undefined) {
     data.handoffNotifyPhones = JSON.stringify(handoffNotifyPhones);
