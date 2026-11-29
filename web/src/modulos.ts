@@ -5,6 +5,7 @@
  */
 import type { Role } from './auth';
 import { ERP_ITENS } from './erp/ErpNav';
+import { grupoDoPapel, ocultoPara, type LayoutMenu } from '../../server/lib/layoutMenu';
 
 export type NavItem = { to: string; label: string; icon?: string; roles?: Role[]; superAdmin?: boolean; module?: string; sub?: string; href?: string; end?: boolean; /** v1.35.0: subitem (aparece recuado abaixo do item pai). */ pai?: string };
 export type ModuloId = 'erp' | 'bot' | 'msg' | 'master';
@@ -46,6 +47,8 @@ export const GRUPOS_COMUNS: Grupo[] = [
     { to: '/equipe', module: 'equipe', label: 'Equipe', icon: '♟' },
     { to: '/plano', module: 'plano', label: 'Plano', icon: '◈' },
     { to: '/auditoria', module: 'auditoria', label: 'Auditoria', icon: '☰', roles: ['OWNER', 'ADMIN'] },
+    // v1.61.0: esconder apps e itens do menu (para gestores e/ou funcionários).
+    { to: '/personalizar-menu', label: 'Personalizar menu', icon: '◐', roles: ['OWNER', 'ADMIN'] },
   ] },
   { id: 'conta', label: 'Conta', icon: '☻', items: [
     { to: '/perfil', label: 'Perfil', icon: '☻' },
@@ -56,14 +59,20 @@ export const GRUPOS_COMUNS: Grupo[] = [
 
 const EXTRAS: Record<string, string> = { '/versoes': 'Versões', '/assinatura': 'Plano' };
 
-export interface Acesso { can: (...r: Role[]) => boolean; hasModule: (m: string) => boolean; superAdmin: boolean }
+export interface Acesso { can: (...r: Role[]) => boolean; hasModule: (m: string) => boolean; superAdmin: boolean; /** v1.61.0 */ layout?: LayoutMenu | null; role?: Role | null }
+
+/** v1.61.0: o item/app está escondido para a pessoa pelo Personalizar menu? (Painel Master nunca.) */
+export const ocultoNoLayout = (a: Pick<Acesso, 'layout' | 'role'>, chave: string) => !!a.layout && ocultoPara(a.layout, chave, grupoDoPapel(a.role));
 
 export const itemVisivel = (n: NavItem, a: Acesso) =>
   (!n.roles || a.can(...n.roles)) && (!n.module || n.module.split('|').some((m) => a.hasModule(m))) && (!n.superAdmin || a.superAdmin);
 
 /** Módulos que a pessoa enxerga (com pelo menos um item liberado), já com os itens filtrados. */
 export function modulosVisiveis(a: Acesso): Modulo[] {
-  return MODULOS.map((m) => ({ ...m, items: m.items.filter((i) => itemVisivel(i, a)) })).filter((m) => m.items.length);
+  return MODULOS
+    .filter((m) => m.id === 'master' || !ocultoNoLayout(a, `app:${m.id}`))
+    .map((m) => ({ ...m, items: m.items.filter((i) => itemVisivel(i, a) && (m.id === 'master' || !ocultoNoLayout(a, `${m.id}:${i.to}`))) }))
+    .filter((m) => m.items.length);
 }
 export function gruposComunsVisiveis(a: Acesso): Grupo[] {
   return GRUPOS_COMUNS.map((g) => ({ ...g, items: g.items.filter((i) => itemVisivel(i, a)) })).filter((g) => g.items.length);

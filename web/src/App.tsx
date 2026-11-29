@@ -56,6 +56,7 @@ import Sdr from './pages/Sdr';
 import ErpAlertas from './erp/alertas/Alertas';
 import ErpDocumentosImpressos from './erp/documentos/DocumentosImpressos';
 import ErpDocumentosEmpresa from './erp/empresa/DocumentosEmpresa';
+import PersonalizarMenu from './pages/PersonalizarMenu';
 import { ErpAbas, ROTAS_ANTIGAS } from './erp/ErpNav';
 import ErpGate from './erp/ErpGate';
 import Tutorials from './Tutorials';
@@ -218,7 +219,7 @@ function Shell({ children }: { children: ReactNode }) {
   const loc = useLocation();
   const channels = useApi<any[]>('/channels', [me?.org?.id]);
   const connected = channels.data?.some((c) => c.status === 'CONNECTED');
-  const acesso = { can, hasModule, superAdmin: !!me?.isSuperAdmin };
+  const acesso = { can, hasModule, superAdmin: !!me?.isSuperAdmin, layout: me?.org?.layoutMenu, role: me?.role };
   const modulos = modulosVisiveis(acesso);
   // Páginas comuns (Plano, Perfil…) mantêm no topo o último módulo usado.
   const [ultimo, setUltimo] = useState<ModuloId | null>(() => { try { return localStorage.getItem(MODULO_KEY) as ModuloId | null; } catch { return null; } });
@@ -386,6 +387,7 @@ export default function App() {
             <Route path="/master/clientes/:orgId" element={<Master />} />
             <Route path="/auditoria" element={<Audit />} />
             <Route path="/perfil" element={<Profile />} />
+            <Route path="/personalizar-menu" element={<PersonalizarMenu />} />
             <Route path="/boas-praticas" element={<Guide />} />
             <Route path="/versoes" element={<Versoes />} />
             <Route path="/tutoriais" element={<Tutorials app="mckbot" appName="MCKBOT" planPath="/plano" />} />
