@@ -13,6 +13,17 @@ import { Incomes } from './pages/Incomes';
 import { NewBill } from './pages/NewBill';
 import { ComingSoon, More } from './pages/More';
 
+const svg = (d: string) => (
+  <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
+);
+const ICONS = {
+  home: svg('M3 11l9-8 9 8M5 10v10h5v-6h4v6h5V10'),
+  bill: svg('M6 2h12v20l-3-2-3 2-3-2-3 2zM9 7h6M9 11h6M9 15h4'),
+  plus: svg('M12 5v14M5 12h14'),
+  coin: svg('M12 2a10 10 0 100 20 10 10 0 000-20zM15 8.5c-.6-.9-1.7-1.5-3-1.5-1.7 0-3 .9-3 2.2 0 3 6 1.6 6 4.6 0 1.3-1.3 2.2-3 2.2-1.4 0-2.6-.6-3.2-1.6M12 5v2M12 17v2'),
+  menu: svg('M4 6h16M4 12h16M4 18h16'),
+};
+
 type Tab = 'inicio' | 'contas' | 'rendas' | 'mais' | 'embreve';
 const SNOOZE_MS = 2 * 60 * 60 * 1000; // "Lembrar depois" = 2 horas
 
@@ -68,11 +79,11 @@ export default function App() {
         </main>
         <nav className="tabbar" aria-label="Navegação">
           {([
-            ['inicio', '🏠', 'Início'],
-            ['contas', '🧾', 'Contas'],
-            ['add', '＋', 'Nova'],
-            ['rendas', '💰', 'Rendas'],
-            ['mais', '☰', 'Mais'],
+            ['inicio', ICONS.home, 'Início'],
+            ['contas', ICONS.bill, 'Contas'],
+            ['add', ICONS.plus, 'Nova'],
+            ['rendas', ICONS.coin, 'Rendas'],
+            ['mais', ICONS.menu, 'Mais'],
           ] as const).map(([key, icon, label]) =>
             key === 'add' ? (
               <button key={key} className="tab add" onClick={() => setCreating({ boleto: false })} aria-label="Nova conta">
@@ -99,7 +110,7 @@ export default function App() {
                   <span className="item-title">{it.description}{it.total > 1 && <small> · {it.number}/{it.total}</small>}</span>
                   <span className="item-sub">{formatBRL(it.amountCents)} · {statusText(it.dueDate, today)}</span>
                 </div>
-                <button className="btn tiny primary" onClick={() => setPaying(it)}>Pagar agora<br /><small>(anexar comprovante)</small></button>
+                <button className="btn tiny primary" onClick={() => setPaying(it)}>Pagar agora <small>(anexar comprovante)</small></button>
               </li>
             ))}
           </ul>

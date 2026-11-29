@@ -5,7 +5,7 @@ import { formatBRL } from '../lib/money';
 import { formatBR, isValidISO, todayISO } from '../lib/dates';
 import type { BoletoInfo } from '../lib/boleto';
 import { BoletoReader } from '../components/BoletoReader';
-import { Field, Modal, MoneyInput, toast } from '../components/ui';
+import { DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
 
 export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => void; startWithBoleto?: boolean }) {
   const [description, setDescription] = useState('');
@@ -75,8 +75,8 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
             <div className="preview-row" key={p.number}>
               <span className="badge">{p.number}/{p.total}</span>
               <MoneyInput value={p.amountCents} onChange={(c) => setPreview(preview.map((x, i) => i === idx ? { ...x, amountCents: c ?? 0 } : x))} />
-              <input type="date" value={p.dueDate} aria-label={`Vencimento parcela ${p.number}`}
-                onChange={(e) => setPreview(preview.map((x, i) => i === idx ? { ...x, dueDate: e.target.value } : x))} />
+              <DateInput value={p.dueDate} ariaLabel={`Vencimento parcela ${p.number}`}
+                onChange={(v) => setPreview(preview.map((x, i) => i === idx ? { ...x, dueDate: v } : x))} />
             </div>
           ))}
         </div>
@@ -112,7 +112,7 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
             onChange={(e) => setCount(Math.max(1, Math.min(420, parseInt(e.target.value || '1', 10))))} />
         </Field>
         <Field label="1º vencimento">
-          <input type="date" value={firstDue} onChange={(e) => setFirstDue(e.target.value)} />
+          <DateInput value={firstDue} onChange={setFirstDue} />
         </Field>
       </div>
       <div className="chips">

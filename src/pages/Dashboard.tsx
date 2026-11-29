@@ -71,10 +71,10 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
         <h3 className="card-title">Receber x pagar (6 meses)</h3>
         <div className="chart">
           <ResponsiveContainer width="100%" height={240}>
-            <ComposedChart data={chartData} margin={{ top: 8, right: 4, left: -12, bottom: 0 }}>
+            <ComposedChart data={chartData} margin={{ top: 8, right: 8, left: 0, bottom: 0 }}>
               <CartesianGrid strokeDasharray="3 3" vertical={false} stroke="#e3e8e4" />
-              <XAxis dataKey="mes" tick={{ fontSize: 12 }} />
-              <YAxis tick={{ fontSize: 11 }} tickFormatter={(v) => compact(Number(v) * 100)} />
+              <XAxis dataKey="mes" tick={{ fontSize: 11 }} interval={0} />
+              <YAxis width={54} tick={{ fontSize: 10 }} tickFormatter={(v) => compact(Number(v) * 100)} />
               <Tooltip formatter={(v) => formatBRL(Math.round(Number(v) * 100))} />
               <Legend wrapperStyle={{ fontSize: 12 }} />
               <Bar dataKey="Receber" fill="#1f9d55" radius={[4, 4, 0, 0]} />

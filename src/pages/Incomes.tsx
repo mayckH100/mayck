@@ -4,7 +4,7 @@ import { db, type Income, type Recurrence } from '../lib/db';
 import { formatBRL } from '../lib/money';
 import { addDays, formatBR, isValidISO, parseISO, todayISO } from '../lib/dates';
 import { incomeOccurrences } from '../lib/projection';
-import { Empty, Field, Modal, MoneyInput, toast } from '../components/ui';
+import { DateInput, Empty, Field, Modal, MoneyInput, toast } from '../components/ui';
 
 export function Incomes() {
   const [editing, setEditing] = useState<Income | 'new' | null>(null);
@@ -147,10 +147,10 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
       </div>
       <Field label={recurrence === 'mensal' ? 'Data do 1º recebimento' : 'Data do recebimento'}
         hint={recurrence === 'mensal' && isValidISO(startDate) ? `Repete todo dia ${parseISO(startDate).d} (ou no último dia do mês, se não existir).` : undefined}>
-        <input type="date" value={startDate} onChange={(e) => setStartDate(e.target.value)} />
+        <DateInput value={startDate} onChange={setStartDate} />
       </Field>
       {recurrence === 'mensal' && (
-        <Field label="Até (opcional)"><input type="date" value={endDate} onChange={(e) => setEndDate(e.target.value)} /></Field>
+        <Field label="Até (opcional)"><DateInput value={endDate} onChange={setEndDate} /></Field>
       )}
       {error && <p className="error">{error}</p>}
     </Modal>
