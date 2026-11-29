@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import { get, patch, post, put } from '../api';
 import { useAuth } from '../auth';
+import { Link } from 'react-router-dom';
 import { useAction, Field } from '../ui';
 import { IndiqueGanheCard } from '../Indicacao';
 import { SecuritySection, PasswordCard, RenewalRemindersCard } from './Security';
@@ -25,6 +26,13 @@ export default function Profile() {
         <PasswordCard app="mckbot" />
         <IndiqueGanheCard />
         <RenewalRemindersCard />
+        {can('OWNER', 'ADMIN') && (
+          <div className="card stack">
+            <h2>Personalizar menu</h2>
+            <p className="small muted">Esconda apps (MCK ERP, MCKBOT, MCK Mensagens) e abas que você não usa, para você e para os funcionários. Deixa o menu mais limpo.</p>
+            <Link className="btn" to="/personalizar-menu">Personalizar menu</Link>
+          </div>
+        )}
         {can('OWNER', 'ADMIN') && (
           <div className="card stack">
             <h2>Alertas</h2>
