@@ -10,6 +10,7 @@ import { authRouter } from './auth/routes.js';
 import { billingRouter, billingWebhookRouter, requireActiveSubscription } from './billing/routes.js';
 import { masterRouter } from './master/routes.js';
 import { publicRouter } from './public.js';
+import { perfilRouter } from './perfil/routes.js';
 import { versaoInfo } from './lib/versao.js';
 
 /**
@@ -42,11 +43,12 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   // Webhook do Mercado Pago: público, antes da sessão e do CSRF.
   app.use('/api/billing/mp/webhook', billingWebhookRouter);
 
-  app.use('/api', express.json({ limit: '100kb' }), cookieParser(), loadSession, csrfProtection);
+  app.use('/api', express.json({ limit: '1mb' }), cookieParser(), loadSession, csrfProtection);
   app.use('/api/public', publicRouter);
   app.use('/api/auth', authRouter);
   app.use('/api/billing', billingRouter);
   app.use('/api/master', masterRouter);
+  app.use('/api/perfil', perfilRouter);
   // Rotas de dados do app (reservado para versões com sincronização): exigem assinatura ativa (402 se vencida).
   app.get('/api/app/acesso', requireAuth, requireActiveSubscription, (_req, res) => { res.json({ ok: true }); });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));

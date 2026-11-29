@@ -1,5 +1,6 @@
 import { env, isProd, isTest } from '../config.js';
 import { maskCelular } from './celular.js';
+import { sendWhatsApp, TEMPLATES, templateLang, waConfigured } from './whatsapp.js';
 
 /**
  * Envio do código de confirmação do celular (cadastro).
@@ -7,9 +8,9 @@ import { maskCelular } from './celular.js';
  * (6 dígitos, 15 min, 5 tentativas, reenvio com espera) é repetido para o celular, por um provedor plugável:
  *
  *  PHONE_VERIFY_PROVIDER=
- *   - whatsapp → WhatsApp Cloud API oficial (Meta): WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
- *                WHATSAPP_TEMPLATE (modelo de AUTENTICAÇÃO aprovado, padrão "codigo_verificacao"),
- *                WHATSAPP_TEMPLATE_LANG (padrão "pt_BR"), WHATSAPP_GRAPH_VERSION (padrão "v21.0").
+ *   - whatsapp → WhatsApp Cloud API oficial (Meta), ver lib/whatsapp.ts: WHATSAPP_TOKEN, WHATSAPP_PHONE_NUMBER_ID,
+ *                modelo de AUTENTICAÇÃO "kofre_codigo_verificacao" (ou WHATSAPP_TEMPLATE), WHATSAPP_TEMPLATE_LANG
+ *                (padrão "pt_BR"), WHATSAPP_GRAPH_VERSION (padrão "v21.0").
  *   - twilio   → SMS pela Twilio: TWILIO_ACCOUNT_SID, TWILIO_AUTH_TOKEN, TWILIO_FROM (número remetente).
  *   - console  → só escreve o código no log (padrão fora de produção).
  *   - off      → não confirma o celular (padrão em produção quando nada foi configurado; o celular fica salvo
@@ -30,27 +31,7 @@ export const phoneVerificationEnabled = () => phoneProvider() !== 'off';
 export const phoneChannelLabel = () => (phoneProvider() === 'twilio' ? 'SMS' : 'WhatsApp');
 
 async function viaWhatsApp(to: string, code: string) {
-  const token = env('WHATSAPP_TOKEN');
-  const phoneId = env('WHATSAPP_PHONE_NUMBER_ID');
-  if (!token || !phoneId) throw new Error('WhatsApp não configurado (WHATSAPP_TOKEN e WHATSAPP_PHONE_NUMBER_ID)');
-  const version = env('WHATSAPP_GRAPH_VERSION') || 'v21.0';
-  const res = await fetch(`https://graph.facebook.com/${version}/${phoneId}/messages`, {
-    method: 'POST',
-    headers: { authorization: `Bearer ${token}`, 'content-type': 'application/json' },
-    body: JSON.stringify({
-      messaging_product: 'whatsapp', to, type: 'template',
-      template: {
-        name: env('WHATSAPP_TEMPLATE') || 'codigo_verificacao',
-        language: { code: env('WHATSAPP_TEMPLATE_LANG') || 'pt_BR' },
-        // Modelo de autenticação: o código vai no corpo e no botão "copiar código".
-        components: [
-          { type: 'body', parameters: [{ type: 'text', text: code }] },
-          { type: 'button', sub_type: 'url', index: '0', parameters: [{ type: 'text', text: code }] },
-        ],
-      },
-    }),
-  });
-  if (!res.ok) throw new Error(`WhatsApp Cloud API ${res.status}: ${(await res.text()).slice(0, 200)}`);
+  await sendWhatsApp(to, { type: 'template', name: TEMPLATES.codigo(), language: templateLang(), bodyParams: [code], copyCodeButton: code });
 }
 
 async function viaTwilio(to: string, code: string) {
@@ -80,6 +61,23 @@ export async function sendPhoneCode(to: string, code: string): Promise<boolean> 
     return true;
   } catch (e) {
     console.error(`[telefone] falha ao enviar código para ${maskCelular(to)}:`, (e as Error).message);
+    return false;
+  }
+}
+
+/**
+ * Código para "conectar o WhatsApp" dos alertas: sempre pelo WhatsApp (prova que o número recebe mensagens da
+ * empresa). Sem WhatsApp configurado: console fora de produção; em produção devolve false (a tela avisa).
+ */
+export async function sendWhatsAppCode(to: string, code: string): Promise<boolean> {
+  if (isTest()) { phoneOutbox.push({ to, code, provider: 'whatsapp' }); return true; }
+  if (!waConfigured()) {
+    if (isProd()) return false;
+    console.info(`[whatsapp:dev] código ${code} para ${maskCelular(to)}`);
+    return true;
+  }
+  try { await viaWhatsApp(to, code); return true; } catch (e) {
+    console.error(`[whatsapp] falha ao enviar código para ${maskCelular(to)}:`, (e as Error).message);
     return false;
   }
 }

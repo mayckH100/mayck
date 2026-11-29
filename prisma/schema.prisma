@@ -24,6 +24,10 @@ model User {
   failedLogins    Int       @default(0)
   lockedUntil     DateTime?
   renewalReminders Boolean  @default(true)
+  /// Foto de perfil já redimensionada (JPEG/PNG/WebP, até 300 KB).
+  avatarData      Bytes?
+  avatarMime      String?
+  avatarUpdatedAt DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -31,6 +35,7 @@ model User {
   tokens        AuthToken[]
   subscription  Subscription?
   events        BillingEvent[]
+  alertSettings AlertSettings?
 }
 
 model Session {
@@ -143,4 +148,84 @@ model RenewalReminder {
   updatedAt  DateTime  @updatedAt
 
   @@unique([userId, kind, validUntil])
+}
+
+/// Alertas (Perfil → Alertas): canais, avisos escolhidos, WhatsApp com opt-in e consentimento de sincronização.
+model AlertSettings {
+  id                 String    @id @default(cuid())
+  userId             String    @unique
+  channelEmail       Boolean   @default(true)
+  channelWhatsapp    Boolean   @default(false)
+  alertDue           Boolean   @default(true)
+  dueDaysBefore      Int       @default(3)
+  dueOnDay           Boolean   @default(true)
+  alertNewBill       Boolean   @default(true)
+  alertLimit         Boolean   @default(true)
+  monthlyLimitCents  Int?
+  categoryLimitsJson String    @default("{}")
+  /// Quando a pessoa aceitou enviar ao servidor o mínimo dos dados (null = não sincroniza nada).
+  syncConsentAt      DateTime?
+  lastSyncAt         DateTime?
+  spentMonth         String?
+  spentCents         Int       @default(0)
+  spentByCategoryJson String   @default("{}")
+  /// WhatsApp para avisos: número confirmado por código + opt-in explícito.
+  waPhone            String?
+  waVerifiedAt       DateTime?
+  waOptInAt          DateTime?
+  waPendingPhone     String?
+  waCodeHash         String?
+  waCodeExpiresAt    DateTime?
+  waAttempts         Int       @default(0)
+  waLastSentAt       DateTime?
+  createdAt          DateTime  @default(now())
+  updatedAt          DateTime  @updatedAt
+  user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+}
+
+/// Cópia mínima das contas (só com alertas ligados e consentimento): descrição, valor, boleto sim/não, categoria.
+model SyncedBill {
+  id            String   @id @default(cuid())
+  userId        String
+  localId       String
+  description   String
+  totalCents    Int
+  hasBoleto     Boolean  @default(false)
+  category      String?
+  createdLocalAt DateTime
+  firstSeenAt   DateTime @default(now())
+
+  @@unique([userId, localId])
+}
+
+/// Cópia mínima das parcelas: descrição, valor, vencimento (AAAA-MM-DD) e status.
+model SyncedInstallment {
+  id          String  @id @default(cuid())
+  userId      String
+  localId     String
+  billLocalId String
+  description String
+  amountCents Int
+  dueDate     String
+  paid        Boolean @default(false)
+  category    String?
+
+  @@unique([userId, localId])
+  @@index([dueDate, paid])
+}
+
+/// Registro de avisos enviados: no máximo UM por (usuário, tipo, conta/parcela/limite, dia). Gravado antes do envio.
+model AlertLog {
+  id        String   @id @default(cuid())
+  userId    String
+  type      String
+  refId     String
+  day       String
+  status    String   @default("ENVIANDO")
+  channels  String   @default("")
+  detail    String?
+  createdAt DateTime @default(now())
+
+  @@unique([userId, type, refId, day])
+  @@index([userId, createdAt])
 }

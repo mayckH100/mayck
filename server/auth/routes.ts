@@ -41,7 +41,7 @@ const forgotLimiter = limiter(15 * 60_000, () => config.forgotRateLimit, (req) =
 export async function meResponse(userId: string, csrfToken: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
   return {
-    user: { id: user.id, email: user.email, name: user.name, celular: maskCelular(user.celular), isSuperAdmin: user.isSuperAdmin, emailVerified: !!user.emailVerifiedAt, phoneVerified: !!user.phoneVerifiedAt, renewalReminders: user.renewalReminders },
+    user: { id: user.id, email: user.email, name: user.name, celular: maskCelular(user.celular), isSuperAdmin: user.isSuperAdmin, emailVerified: !!user.emailVerifiedAt, phoneVerified: !!user.phoneVerifiedAt, renewalReminders: user.renewalReminders, avatarUrl: user.avatarUpdatedAt ? `/api/perfil/foto?v=${user.avatarUpdatedAt.getTime()}` : null },
     subscription: await subscriptionView(user.id, user.isSuperAdmin),
     offlineGraceHours: config.offlineGraceHours,
     csrfToken,
