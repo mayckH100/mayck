@@ -139,6 +139,8 @@ model Organization {
   alertAiFailure      Boolean      @default(true)
   /// Programa de indicação: código do link /cadastro?indica=CODIGO (gerado na primeira vez que o link é pedido).
   referralCode        String?      @unique
+  /// v1.61.0: Personalizar menu (JSON { ocultar: { "app:erp": ["funcionarios"], "erp:/erp/bi": ["gestores","funcionarios"] } }). Só aparência.
+  layoutMenu          String?
   createdAt           DateTime     @default(now())
   memberships         Membership[]
 }
