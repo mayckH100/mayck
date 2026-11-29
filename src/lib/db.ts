@@ -36,6 +36,8 @@ export interface Bill {
   installmentsCount: number;
   boletoLine?: string;
   bankName?: string;
+  /** Categoria opcional (limite de gastos por categoria). */
+  category?: string;
   createdAt: number;
 }
 

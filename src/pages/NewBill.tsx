@@ -6,9 +6,11 @@ import { formatBR, isValidISO, todayISO } from '../lib/dates';
 import type { BoletoInfo } from '../lib/boleto';
 import { BoletoReader } from '../components/BoletoReader';
 import { DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
+import { CATEGORIES } from '../lib/categories';
 
 export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => void; startWithBoleto?: boolean }) {
   const [description, setDescription] = useState('');
+  const [category, setCategory] = useState('');
   const [total, setTotal] = useState<number | null>(null);
   const [count, setCount] = useState(1);
   const [firstDue, setFirstDue] = useState(todayISO());
@@ -50,7 +52,7 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
     await db.transaction('rw', db.bills, db.installments, async () => {
       const billId = await db.bills.add({
         description: description.trim(), totalCents, installmentsCount: preview.length,
-        boletoLine: boleto?.line, bankName: boleto?.bankName ?? boleto?.segment, createdAt: Date.now(),
+        boletoLine: boleto?.line, bankName: boleto?.bankName ?? boleto?.segment, category: category || undefined, createdAt: Date.now(),
       });
       await db.installments.bulkAdd(preview.map((p) => ({
         billId, description: description.trim(), number: p.number, total: p.total,
@@ -105,6 +107,12 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
       </Field>
       <Field label="Valor total">
         <MoneyInput value={total} onChange={setTotal} />
+      </Field>
+      <Field label="Categoria (opcional)" hint="Usada no limite de gastos por categoria">
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoria">
+          <option value="">Sem categoria</option>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
       </Field>
       <div className="grid2">
         <Field label="Nº de parcelas">
