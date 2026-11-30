@@ -23,6 +23,8 @@ export const phoneOutbox: PhoneMessage[] = [];
 
 export function phoneProvider(): PhoneProvider {
   const v = env('PHONE_VERIFY_PROVIDER').toLowerCase();
+  // Sem credenciais da Cloud API, "whatsapp" vira "off" para não travar o cadastro (aviso no log).
+  if (v === 'whatsapp' && !isTest() && !waConfigured()) return 'off';
   if (v === 'whatsapp' || v === 'twilio' || v === 'console' || v === 'off') return v;
   return isProd() ? 'off' : 'console';
 }
