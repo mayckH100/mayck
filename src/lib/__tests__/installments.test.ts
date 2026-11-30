@@ -1,5 +1,5 @@
 import { describe, it, expect } from 'vitest';
-import { generateInstallments, sumCents } from '../installments';
+import { generateFromInstallment, generateInstallments, planInstallments, sumCents } from '../installments';
 
 describe('generateInstallments', () => {
   it('divide R$ 1.000 em 10 parcelas de R$ 100', () => {
@@ -55,5 +55,34 @@ describe('generateInstallments', () => {
     expect(() => generateInstallments(0, 2, '2026-01-01')).toThrow();
     expect(() => generateInstallments(1000, 0, '2026-01-01')).toThrow();
     expect(() => generateInstallments(10.5, 2, '2026-01-01')).toThrow();
+  });
+});
+
+describe('valor da parcela informado', () => {
+  it('12x de R$ 1.500,00 = R$ 18.000,00, todas iguais e mensais', () => {
+    const p = generateFromInstallment(150000, 12, '2026-11-30');
+    expect(p).toHaveLength(12);
+    expect(p.every((x) => x.amountCents === 150000)).toBe(true);
+    expect(sumCents(p)).toBe(1800000);
+    expect(p[0].dueDate).toBe('2026-11-30');
+    expect(p[1].dueDate).toBe('2026-12-30');
+    expect(p[3].dueDate).toBe('2027-02-28');
+    expect(p[11]).toMatchObject({ number: 12, total: 12, dueDate: '2027-10-30' });
+  });
+
+  it('parcela com centavos não sofre arredondamento (3x de R$ 333,33 = R$ 999,99)', () => {
+    const p = planInstallments('parcela', 33333, 3, '2026-03-10');
+    expect(p.map((x) => x.amountCents)).toEqual([33333, 33333, 33333]);
+    expect(sumCents(p)).toBe(99999);
+  });
+
+  it('modo total continua dividindo com os centavos na última; à vista é sempre o valor da conta', () => {
+    expect(planInstallments('total', 100000, 3, '2026-03-10').map((x) => x.amountCents)).toEqual([33333, 33333, 33334]);
+    expect(planInstallments('parcela', 25990, 1, '2026-12-20')).toEqual([{ number: 1, total: 1, amountCents: 25990, dueDate: '2026-12-20' }]);
+  });
+
+  it('recusa valores inválidos', () => {
+    expect(() => generateFromInstallment(0, 3, '2026-01-01')).toThrow();
+    expect(() => generateFromInstallment(100, 0, '2026-01-01')).toThrow();
   });
 });

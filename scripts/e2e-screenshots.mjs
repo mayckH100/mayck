@@ -37,11 +37,16 @@ log('tipo de renda criado pelo usuário + renda única');
 // Conta parcelada
 await page.getByRole('button', { name: 'Nova conta' }).click();
 await page.getByPlaceholder('Ex.: Geladeira, Cartão, Aluguel').fill('Geladeira');
-await page.locator('.modal .money input').fill('1.000');
 await page.locator('.modal input[type=number]').fill('3');
+await page.getByRole('button', { name: 'Valor total' }).click();
+await page.locator('.modal .money input').fill('1.000');
 await page.locator('.modal .date-input input[inputmode=numeric]').fill('31/12/2026');
 await page.getByText('(última R$').waitFor();
+log('modo valor total: 1.000 em 3x com os centavos na última');
 await page.locator('.modal input[type=number]').fill('10');
+await page.getByRole('button', { name: 'Valor da parcela' }).click();
+await page.locator('.modal .money input').fill('100');
+await page.getByText('10x de R$ 100,00 = R$ 1.000,00').waitFor();
 await page.locator('.modal .date-input input[inputmode=numeric]').fill('30/11/2026');
 await page.getByRole('button', { name: 'Ver parcelas' }).click();
 await page.getByText('Confira as parcelas').waitFor();

@@ -35,3 +35,22 @@ export function generateInstallments(totalCents: number, count: number, firstDue
 export function sumCents(items: { amountCents: number }[]): number {
   return items.reduce((s, i) => s + i.amountCents, 0);
 }
+
+/**
+ * Parcelas com o MESMO valor informado (o cliente digitou o valor da parcela): total = parcela × nº de parcelas,
+ * sem divisão e sem erro de centavos.
+ */
+export function generateFromInstallment(installmentCents: number, count: number, firstDue: string): InstallmentDraft[] {
+  if (!Number.isInteger(installmentCents) || installmentCents <= 0) throw new Error('Valor da parcela deve ser maior que zero.');
+  if (!Number.isInteger(count) || count < 1 || count > 420) throw new Error('Número de parcelas inválido (1 a 420).');
+  const anchor = parseISO(firstDue).d;
+  return Array.from({ length: count }, (_, i) => ({ number: i + 1, total: count, amountCents: installmentCents, dueDate: addMonthsClamped(firstDue, i, anchor) }));
+}
+
+/** Como o valor foi informado na Nova conta: valor de cada parcela ou valor total. */
+export type AmountMode = 'parcela' | 'total';
+
+/** Monta as parcelas conforme o modo (à vista é sempre o valor da conta). */
+export function planInstallments(mode: AmountMode, amountCents: number, count: number, firstDue: string): InstallmentDraft[] {
+  return mode === 'parcela' && count > 1 ? generateFromInstallment(amountCents, count, firstDue) : generateInstallments(amountCents, count, firstDue);
+}
