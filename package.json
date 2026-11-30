@@ -11,7 +11,7 @@
     "build": "tsc --noEmit && vite build",
     "build:server": "tsc -p tsconfig.server.json",
     "build:render": "npm run db:pg && npm run build && npm run build:server",
-    "start": "prisma migrate deploy --schema prisma/schema.prisma && node build/server/index.js",
+    "start": "node scripts/start.mjs",
     "preview": "vite preview",
     "typecheck": "tsc --noEmit && tsc -p tsconfig.server.json --noEmit",
     "test": "npm run db:sqlite && vitest run",
