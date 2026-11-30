@@ -243,3 +243,21 @@ input[type='checkbox'] { width: 22px; min-height: 22px; accent-color: var(--gree
 details summary { cursor: pointer; margin: .4rem 0; }
 .badge.gold, .badge[class*="st-"] { display: inline-block; padding: .2rem .6rem; }
 .switch-row { margin: .35rem 0; }
+
+/* Painel Master (abas, detalhe do cliente, listas compactas) */
+.master-tabs { flex-wrap: nowrap; overflow-x: auto; padding-bottom: .3rem; margin: .2rem 0 .7rem; scrollbar-width: thin; }
+.master-tabs .chip { flex: none; }
+.master-row.clickable, .clickable { cursor: pointer; }
+.master-row.clickable:hover { background: #f6f8f6; }
+.kv { display: grid; grid-template-columns: max-content 1fr; gap: .35rem .8rem; margin: 0 0 .6rem; font-size: .9rem; }
+.kv dt { color: var(--muted); }
+.kv dd { margin: 0; overflow-wrap: anywhere; }
+.list.compact li { padding: .35rem 0; border-bottom: 1px solid var(--line); gap: .5rem; }
+.ok-text { color: var(--pos); }
+.neg-text { color: var(--neg); }
+.card.inner { box-shadow: none; background: #f7faf7; }
+.stat.as-stat-link { cursor: pointer; text-align: left; font: inherit; }
+.clamp { display: -webkit-box; -webkit-line-clamp: 3; -webkit-box-orient: vertical; overflow: hidden; }
+.novidade-body { white-space: pre-line; margin: 0; line-height: 1.5; }
+.checkout-box { display: flex; flex-direction: column; gap: .3rem; }
+.audit-row { overflow-wrap: anywhere; }

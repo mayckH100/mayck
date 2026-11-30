@@ -28,6 +28,8 @@ model User {
   avatarData      Bytes?
   avatarMime      String?
   avatarUpdatedAt DateTime?
+  /// Último acesso (login ou uso com a sessão, atualizado no máximo a cada 5 min).
+  lastSeenAt      DateTime?
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -108,7 +110,7 @@ model Subscription {
   @@index([validUntil])
 }
 
-/// Histórico de cobrança: TRIAL | MP | MANUAL | MP_ESTORNO | BLOCK | UNBLOCK. mpPaymentId único = idempotência do webhook.
+/// Histórico de cobrança: TRIAL | MP | MANUAL | MP_ESTORNO | BLOCK | UNBLOCK | EXTEND | TRIAL_RESET. mpPaymentId único = idempotência do webhook.
 model BillingEvent {
   id             String    @id @default(cuid())
   userId         String
@@ -228,4 +230,101 @@ model AlertLog {
 
   @@unique([userId, type, refId, day])
   @@index([userId, createdAt])
+}
+
+/// Painel Master: auditoria das ações do Master e dos eventos importantes (cadastro, pagamento aprovado, estorno).
+/// actorUserId = quem fez (null = sistema/Mercado Pago); userId = cliente afetado. meta em JSON (texto).
+model AuditLog {
+  id          String   @id @default(cuid())
+  actorUserId String?
+  userId      String?
+  action      String
+  meta        String   @default("{}")
+  ip          String?
+  createdAt   DateTime @default(now())
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+  @@index([action, createdAt])
+}
+
+/// Pagamentos do Mercado Pago (referência "kofre|…") com o último status consultado na API. id = payment id do MP.
+model MpPayment {
+  id            String   @id
+  userId        String?
+  status        String
+  amountCents   Int
+  couponCode    String?
+  createdAt     DateTime @default(now())
+  updatedAt     DateTime @updatedAt
+
+  @@index([createdAt])
+  @@index([userId, createdAt])
+}
+
+/// Cupom de desconto (código MAIÚSCULO, único). type PERCENT (1..99 %) ou FIXED (centavos). O preço final é sempre do servidor.
+model Coupon {
+  id               String             @id @default(cuid())
+  code             String             @unique
+  partner          String?
+  type             String
+  value            Int
+  validUntil       DateTime?
+  maxUses          Int?
+  /// Só vale para quem ainda não teve pagamento aprovado.
+  firstPaymentOnly Boolean            @default(false)
+  active           Boolean            @default(true)
+  createdBy        String?
+  createdAt        DateTime           @default(now())
+  updatedAt        DateTime           @updatedAt
+  redemptions      CouponRedemption[]
+}
+
+/// Uso do cupom: gravado só com o pagamento aprovado (CONFIRMADO) e marcado ESTORNADO se o pagamento for desfeito.
+model CouponRedemption {
+  id            String   @id @default(cuid())
+  couponId      String
+  userId        String
+  mpPaymentId   String   @unique
+  originalCents Int
+  discountCents Int
+  finalCents    Int
+  status        String   @default("CONFIRMADO")
+  createdAt     DateTime @default(now())
+  coupon        Coupon   @relation(fields: [couponId], references: [id])
+
+  @@index([couponId, status])
+}
+
+/// Novidades: aviso publicado pelo Master que aparece como pop-up para os usuários logados.
+/// audience: TODOS | TRIAL | ATIVOS | VENCIDOS (VENCIDOS inclui bloqueados).
+model Announcement {
+  id        String   @id @default(cuid())
+  title     String
+  body      String
+  linkUrl   String?
+  linkLabel String?
+  audience  String   @default("TODOS")
+  startsAt  DateTime
+  endsAt    DateTime
+  active    Boolean  @default(true)
+  createdBy String?
+  createdAt DateTime @default(now())
+  updatedAt DateTime @updatedAt
+  views     AnnouncementView[]
+
+  @@index([active, startsAt, endsAt])
+}
+
+/// Marcação de visto por usuário: seenAt na primeira exibição, dismissedAt quando fecha (não aparece mais).
+model AnnouncementView {
+  id             String       @id @default(cuid())
+  announcementId String
+  userId         String
+  seenAt         DateTime     @default(now())
+  dismissedAt    DateTime?
+  announcement   Announcement @relation(fields: [announcementId], references: [id], onDelete: Cascade)
+
+  @@unique([announcementId, userId])
+  @@index([userId])
 }

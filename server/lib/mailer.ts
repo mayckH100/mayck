@@ -158,6 +158,15 @@ export function resetMail(o: { to: string; name: string; url: string }): MailMes
   return { to: o.to, subject: `Redefina sua senha do ${BRAND.name}`, html, text, kind: 'reset' };
 }
 
+/** Link para confirmar o e-mail (reenviado pelo Painel Master). */
+export function verifyEmailMail(o: { to: string; name: string; url: string; hours: number }): MailMessage {
+  const { html, text } = layout('Confirme o seu e-mail', [
+    `Olá, ${esc(o.name)}. Falta confirmar o e-mail da sua conta no ${BRAND.name}.`,
+    `Toque no botão abaixo para confirmar. O link vale por <strong>${o.hours} horas</strong> e só pode ser usado uma vez.`,
+  ], { label: 'Confirmar meu e-mail', url: o.url }, 'Se você não tem conta no Kofre, ignore este e-mail.');
+  return { to: o.to, subject: `Confirme o seu e-mail no ${BRAND.name}`, html, text, kind: 'verify_email' };
+}
+
 export function passwordChangedMail(o: { to: string; name: string }): MailMessage {
   const { html, text } = layout('Sua senha foi alterada', [
     `Olá, ${esc(o.name)}. A senha da sua conta no ${BRAND.name} foi alterada em ${nowBr()} (horário de Brasília).`,

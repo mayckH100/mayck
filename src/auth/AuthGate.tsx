@@ -5,6 +5,7 @@ import { downloadBackup } from '../lib/download';
 import { saveAlerts, setSyncEnabled, syncNow, watchLocalChanges, type AlertsView } from '../lib/sync';
 import { Brand, Forgot, Login, Reset, Signup, type PublicRoute } from './AuthScreens';
 import { Paywall } from './Paywall';
+import { NovidadesPopup } from '../components/NovidadesPopup';
 import { SessionContext } from './session-context';
 
 type State =
@@ -31,8 +32,9 @@ function takeBillingReturn() {
   const q = new URLSearchParams(window.location.search);
   const billing = q.get('billing');
   const paymentId = q.get('payment_id') || q.get('collection_id');
-  if (billing || paymentId) window.history.replaceState(null, '', window.location.pathname);
-  return { billing, paymentId };
+  const email = q.get('email'); // retorno do link de confirmação de e-mail
+  if (billing || paymentId || email) window.history.replaceState(null, '', window.location.pathname);
+  return { billing, paymentId, email };
 }
 
 /**
@@ -75,6 +77,8 @@ export function AuthGate({ children }: { children: ReactNode }) {
           setNotice(r.subscription.active ? 'Pagamento confirmado! Sua assinatura está ativa.' : 'Pagamento recebido pelo Mercado Pago, aguardando aprovação. Assim que for aprovado, o acesso é liberado.');
         } catch { setNotice(billingReturn.billing === 'failure' ? 'O pagamento não foi concluído. Tente de novo.' : 'Estamos confirmando o seu pagamento. Toque em "atualizar status" em instantes.'); }
       } else if (billingReturn.billing === 'failure') setNotice('O pagamento não foi concluído. Tente de novo.');
+      else if (billingReturn.email === 'confirmado') setNotice('E-mail confirmado com sucesso!');
+      else if (billingReturn.email === 'link-invalido') setNotice('O link de confirmação é inválido ou expirou. Peça um novo ao suporte.');
       else if (billingReturn.billing === 'pending') setNotice('Pagamento pendente (ex.: Pix ainda não pago). Assim que for aprovado, o acesso é liberado.');
       await load();
     })();
@@ -130,9 +134,10 @@ export function AuthGate({ children }: { children: ReactNode }) {
     );
   }
   const { me, offline } = state;
-  if (!me.subscription.active) return <Paywall me={me} notice={notice} onRefresh={load} onLogout={logout} />;
+  if (!me.subscription.active) return <><Paywall me={me} notice={notice} onRefresh={load} onLogout={logout} /><NovidadesPopup enabled={!offline} /></>;
   return (
     <SessionContext.Provider value={{ me, offline, refresh: load, setMe: (m) => accept(m), logout }}>
+      <NovidadesPopup enabled={!offline} />
       {notice && <div className="notice-bar" role="status" onClick={() => setNotice('')}>{notice} <span aria-hidden>✕</span></div>}
       {children}
     </SessionContext.Provider>

@@ -96,11 +96,15 @@ try {
   await m.getByRole('button', { name: 'Abrir perfil' }).click();
   await m.getByRole('button', { name: /Painel Master/ }).click();
   await m.getByText('Assinantes ativos').waitFor();
-  await m.getByText('ana@exemplo.com').waitFor();
-  await m.getByRole('button', { name: 'Renovar +1 mês' }).first().click();
-  await m.getByText('Renovado por +1 mês').waitFor();
+  await m.getByText('MRR estimado').waitFor();
   await m.screenshot({ path: OUT + '26-master.png', fullPage: true });
-  log('Master: livre de pagamento, lista e renovação manual');
+  await m.getByRole('button', { name: 'Clientes', exact: true }).click();
+  await m.getByText('ana@exemplo.com').click();
+  await m.getByRole('button', { name: 'Renovar +1 mês' }).click();
+  await m.getByText('Renovado por +1 mês').waitFor();
+  await m.screenshot({ path: OUT + '27-master-cliente.png', fullPage: true });
+  await m.getByRole('button', { name: 'Fechar' }).click();
+  log('Master: painel, clientes, detalhe e renovação manual');
 
   await page.getByRole('button', { name: /Já paguei/ }).click();
   await page.getByText(/Saldo previsto/).waitFor();

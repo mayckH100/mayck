@@ -6,7 +6,9 @@ import { ah, badRequest, HttpError } from '../lib/http.js';
 import { publicUrl, paymentApprovedMail, sendMailLater } from '../lib/mailer.js';
 import { requireAuth } from '../auth/session.js';
 import { getSettings, isActive, renew, revokePayment, subscriptionView, MIN_PRICE_CENTS } from './service.js';
-import { billingConfigured, createPreference, getPayment, MpError, mpFriendly, parseReference, verifySignature } from './mercadopago.js';
+import { audit } from '../lib/audit.js';
+import { CouponError, priceWithCoupon, redeemCoupon, revertRedemption } from '../coupons/service.js';
+import { billingConfigured, createPreference, getPayment, MpError, mpFriendly, parseReference, verifySignature, type MpPayment } from './mercadopago.js';
 
 export type ProcessResult = { ok: boolean; renewed: boolean; duplicated?: boolean; revoked?: boolean; reason?: string; userId?: string };
 
@@ -20,8 +22,13 @@ export async function processPayment(paymentId: string, expectedUserId?: string)
   const ref = parseReference(pay.external_reference);
   if (!ref) return { ok: false, renewed: false, reason: 'referencia_invalida' };
   if (expectedUserId && ref.userId !== expectedUserId) return { ok: false, renewed: false, reason: 'outro_usuario' };
+  await recordMpPayment(pay, ref.userId, ref.couponCode ?? null);
   if (['refunded', 'charged_back', 'cancelled'].includes(pay.status)) {
     const rv = await revokePayment(String(pay.id), pay.status);
+    if (rv.revoked) {
+      await revertRedemption(String(pay.id));
+      await audit('payment.refunded', { actorUserId: null, userId: ref.userId, meta: { mpPaymentId: String(pay.id), status: pay.status } });
+    }
     return { ok: true, renewed: false, revoked: rv.revoked, reason: `status_${pay.status}`, userId: ref.userId };
   }
   if (pay.status !== 'approved') return { ok: true, renewed: false, reason: `status_${pay.status || 'desconhecido'}`, userId: ref.userId };
@@ -34,8 +41,26 @@ export async function processPayment(paymentId: string, expectedUserId?: string)
     return { ok: false, renewed: false, reason: 'valor_divergente', userId: ref.userId };
   }
   const r = await renew(ref.userId, { source: 'MP', mpPaymentId: String(pay.id), amountCents: paidCents });
+  if (!r.duplicated && r.subscription) {
+    if (ref.couponCode) await redeemCoupon({ code: ref.couponCode, userId: ref.userId, mpPaymentId: String(pay.id), finalCents: paidCents });
+    await audit('payment.approved', { actorUserId: null, userId: ref.userId, meta: { mpPaymentId: String(pay.id), amountCents: paidCents, coupon: ref.couponCode ?? null, validUntil: r.subscription.validUntil.toISOString() } });
+  }
   if (!r.duplicated && r.subscription) sendMailLater(paymentApprovedMail({ to: user.email, name: user.name, amountCents: paidCents, validUntil: r.subscription.validUntil }));
   return { ok: true, renewed: !r.duplicated, duplicated: r.duplicated, userId: ref.userId };
+}
+
+/** Guarda o pagamento (status e valor) para a lista do Painel Master. Nunca derruba a confirmação. */
+async function recordMpPayment(pay: MpPayment, userId: string, couponCode: string | null) {
+  const amountCents = Math.round((Number(pay.transaction_amount) || 0) * 100);
+  try {
+    await prisma.mpPayment.upsert({
+      where: { id: String(pay.id) },
+      create: { id: String(pay.id), userId, status: pay.status || 'desconhecido', amountCents, couponCode },
+      update: { status: pay.status || 'desconhecido', amountCents },
+    });
+  } catch (e: any) {
+    if (e?.code !== 'P2002') console.error('[billing] falha ao registrar pagamento', e?.code ?? e);
+  }
 }
 
 // ---------- Rotas autenticadas (/api/billing) ----------
@@ -49,15 +74,37 @@ billingRouter.get('/status', requireAuth, ah(async (req, res) => {
 billingRouter.post('/checkout', requireAuth, ah(async (req, res) => {
   if (req.auth!.isSuperAdmin) throw badRequest('Conta Master: o acesso é livre, não há o que pagar.');
   if (!billingConfigured()) throw new HttpError(503, 'Pagamento online ainda não configurado. Fale com o suporte.');
-  const { priceCents } = await getSettings();
+  const body = z.object({ coupon: z.string().trim().max(40).optional().nullable() }).parse(req.body ?? {});
+  let { priceCents } = await getSettings();
+  let couponCode: string | null = null;
+  let discountCents = 0;
+  if (body.coupon) {
+    const r = await couponOr400(body.coupon, req.auth!.userId);
+    priceCents = r.quote.finalCents; couponCode = r.coupon.code; discountCents = r.quote.discountCents;
+  }
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
   try {
-    const pref = await createPreference({ userId: user.id, priceCents, title: 'Minha Caixa Kofre — assinatura mensal', baseUrl: publicUrl(req), payerEmail: user.email });
-    res.json({ init_point: pref.init_point, preferenceId: pref.id, amountCents: priceCents });
+    const pref = await createPreference({ userId: user.id, priceCents, title: 'Minha Caixa Kofre — assinatura mensal', baseUrl: publicUrl(req), payerEmail: user.email, couponCode });
+    res.json({ init_point: pref.init_point, preferenceId: pref.id, amountCents: priceCents, coupon: couponCode, discountCents });
   } catch (e) {
     if (e instanceof MpError) throw new HttpError(502, mpFriendly(e, 'iniciar o pagamento'));
     throw e;
   }
+}));
+
+async function couponOr400(code: string, userId: string) {
+  try { return await priceWithCoupon(code, userId); } catch (e) {
+    if (e instanceof CouponError) throw new HttpError(400, e.message, { code: 'COUPON_INVALID', problem: e.problem });
+    throw e;
+  }
+}
+
+/** Confere um cupom antes do pagamento: devolve o preço original, o desconto e o valor final. */
+billingRouter.post('/coupon', requireAuth, ah(async (req, res) => {
+  if (req.auth!.isSuperAdmin) throw badRequest('Conta Master: o acesso é livre, não há o que pagar.');
+  const { code } = z.object({ code: z.string().trim().min(1, 'Informe o cupom.').max(40) }).parse(req.body);
+  const r = await couponOr400(code, req.auth!.userId);
+  res.json({ code: r.coupon.code, ...r.quote });
 }));
 
 /** Retorno do Checkout Pro (?payment_id=…): confere na API do MP e ativa na hora, sem esperar o webhook. */

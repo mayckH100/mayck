@@ -48,6 +48,7 @@ export async function loadSession(req: Request, _res: Response, next: NextFuncti
     req.auth = { userId: session.userId, sessionId: session.id, csrfToken: session.csrfToken, isSuperAdmin: user.isSuperAdmin };
     if (!session.lastSeenAt || Date.now() - session.lastSeenAt.getTime() > SEEN_EVERY_MS) {
       prisma.session.updateMany({ where: { id: session.id }, data: { lastSeenAt: new Date(), expiresAt: new Date(Date.now() + TTL_MS) } }).catch(() => undefined);
+      prisma.user.updateMany({ where: { id: session.userId }, data: { lastSeenAt: new Date() } }).catch(() => undefined);
     }
     next();
   } catch (e) { next(e); }

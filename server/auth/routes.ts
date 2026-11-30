@@ -13,6 +13,7 @@ import { normalizeCelular, maskCelular, onlyDigits } from '../lib/celular.js';
 import { sendMailLater, signupCodeMail, accountExistsMail, welcomeMail, resetMail, passwordChangedMail, appLink } from '../lib/mailer.js';
 import { phoneChannelLabel, phoneVerificationEnabled, sendPhoneCode } from '../lib/phone.js';
 import { getSettings, startTrial, subscriptionView } from '../billing/service.js';
+import { audit } from '../lib/audit.js';
 
 /**
  * Autenticação (fluxo do MCKBOT adaptado):
@@ -108,13 +109,14 @@ async function createAccount(req: Request, res: Response, p: { id: string; email
   if (dup) throw new HttpError(409, DUP_MSG, { code: 'DUPLICATE' });
   let user;
   try {
-    user = await prisma.user.create({ data: { email: p.email, name: p.name, passwordHash: p.passwordHash, celular: p.celular, emailVerifiedAt: new Date(), phoneVerifiedAt: phoneVerified ? new Date() : null } });
+    user = await prisma.user.create({ data: { email: p.email, name: p.name, passwordHash: p.passwordHash, celular: p.celular, emailVerifiedAt: new Date(), phoneVerifiedAt: phoneVerified ? new Date() : null, lastSeenAt: new Date() } });
   } catch (e) {
     if ((e as { code?: string }).code === 'P2002') throw new HttpError(409, DUP_MSG, { code: 'DUPLICATE' });
     throw e;
   }
   await ensureSuperAdmin(user);
   await startTrial(user.id);
+  await audit('user.signup', { req, actorUserId: user.id, userId: user.id, meta: { phoneVerified } });
   const csrf = await createSession(res, req, user.id);
   const { trialDays } = await getSettings();
   sendMailLater(welcomeMail({ to: user.email, name: user.name, trialDays }));
@@ -226,7 +228,7 @@ authRouter.post('/login', ipLimiter, loginLimiter, ah(async (req, res) => {
     }
     throw new HttpError(401, LOGIN_FAIL_MSG);
   }
-  if (user.failedLogins || user.lockedUntil) await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null } });
+  await prisma.user.update({ where: { id: user.id }, data: { failedLogins: 0, lockedUntil: null, lastSeenAt: new Date() } });
   await ensureSuperAdmin(user);
   const csrf = await createSession(res, req, user.id);
   res.json(await meResponse(user.id, csrf));
@@ -284,4 +286,18 @@ authRouter.post('/reset', ipLimiter, ah(async (req, res) => {
   sendMailLater(passwordChangedMail({ to: user.email, name: user.name }));
   res.clearCookie('kofre_sid', { path: '/' });
   res.json({ ok: true });
+}));
+
+// ---------- Confirmação de e-mail por link (reenviada pelo Master para contas sem e-mail confirmado) ----------
+authRouter.get('/verificar-email', ipLimiter, ah(async (req, res) => {
+  const token = String(req.query.token ?? '');
+  const row = token.length >= 20 && token.length <= 200 ? await prisma.authToken.findUnique({ where: { tokenHash: sha256(token) } }) : null;
+  if (!row || row.kind !== 'VERIFY_EMAIL' || row.usedAt || row.expiresAt < new Date()) return res.redirect(303, appLink('/?email=link-invalido'));
+  const used = await prisma.authToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
+  if (used.count === 1) {
+    const user = await prisma.user.update({ where: { id: row.userId }, data: { emailVerifiedAt: new Date() } });
+    await ensureSuperAdmin(user);
+    await audit('user.email_verified', { req, actorUserId: user.id, userId: user.id });
+  }
+  res.redirect(303, appLink('/?email=confirmado'));
 }));

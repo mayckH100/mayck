@@ -1,7 +1,7 @@
 import { useRef, useState, type FormEvent } from 'react';
 import { del, post, put } from '../lib/api';
 import { useSession } from '../auth/session-context';
-import { startCheckout } from '../auth/Paywall';
+import { CheckoutButton } from '../components/CheckoutButton';
 import { formatBRL } from '../lib/money';
 import { fmtDateTime, STATUS_LABEL, type Me } from '../lib/session';
 import { Field, toast } from '../components/ui';
@@ -76,7 +76,7 @@ export function Perfil({ onBack, onAlerts, onMaster }: { onBack: () => void; onA
         <p><span className={`badge st-${s.status.toLowerCase()}`}>{STATUS_LABEL[s.status]}</span></p>
         {s.status !== 'MASTER' && s.validUntil && <p className="small muted">{s.status === 'TRIAL' ? 'Teste grátis até' : 'Válida até'} <strong>{fmtDateTime(s.validUntil)}</strong> · {formatBRL(s.priceCents)}/mês</p>}
         {s.lastPayment && <p className="small muted">Último pagamento: {fmtDateTime(s.lastPayment.at)}{s.lastPayment.amountCents != null ? ` · ${formatBRL(s.lastPayment.amountCents)}` : ''}</p>}
-        {s.status !== 'MASTER' && <button className="btn primary block" disabled={!!busy || offline} onClick={() => run('pagar', startCheckout)}>{busy === 'pagar' ? 'Abrindo o Mercado Pago…' : s.status === 'TRIAL' ? `Assinar agora (${formatBRL(s.priceCents)}/mês)` : 'Pagar mais 1 mês'}</button>}
+        {s.status !== 'MASTER' && <CheckoutButton priceCents={s.priceCents} disabled={!!busy || offline} label={s.status === 'TRIAL' ? `Assinar agora (${formatBRL(s.priceCents)}/mês)` : 'Pagar mais 1 mês'} />}
         {s.status !== 'MASTER' && <p className="small muted">Pix ou cartão pelo Mercado Pago. Cada pagamento soma 1 mês ao vencimento.</p>}
       </div>
 
@@ -88,7 +88,7 @@ export function Perfil({ onBack, onAlerts, onMaster }: { onBack: () => void; onA
       {me.user.isSuperAdmin && (
         <button className="card as-link" onClick={onMaster}>
           <strong>🛡️ Painel Master</strong>
-          <span className="muted">Assinantes, renovações, bloqueios, preço e teste grátis</span>
+          <span className="muted">Clientes, pagamentos, renovações, cupons, novidades e atividade</span>
         </button>
       )}
 

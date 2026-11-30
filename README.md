@@ -43,9 +43,15 @@ uma cópia mínima das contas (descrição, valor, vencimento, status, categoria
   (`?payment_id=`) também confirma na hora. Lembrete por e-mail 1 dia antes de vencer (8h–21h).
 - **Offline**: o status da assinatura fica em cache por até 72 h (nunca além do vencimento) e é revalidado ao abrir com
   internet, ao voltar para o app e ao reconectar.
-- **Master** (`SUPERADMIN_EMAILS`, e-mail confirmado): acesso livre sem pagar e **Painel Master** com totais
-  (assinantes ativos, em teste, vencidas/bloqueadas, receita do mês), lista com busca e filtro (nome, e-mail,
-  status, vencimento, último pagamento), **renovar +1 mês**, **bloquear/desbloquear**, **preço** e **dias de teste**.
+- **Master** (`SUPERADMIN_EMAILS`, e-mail confirmado): acesso livre sem pagar e **Painel Master** (modelo do MCKBOT):
+  - **Painel**: ativos, em teste, vencidos/bloqueados, novos em 7 e 30 dias, receita do mês, MRR estimado, atividade recente;
+  - **Clientes**: busca (nome, e-mail, celular), filtro por status, paginação, **exportar CSV**; detalhe com e-mail/celular
+    confirmados, assinatura, vencimento, pagamentos, cupons, último acesso (nenhum dado financeiro do aparelho);
+    ações **estender N dias**, **renovar +1 mês**, **reativar teste**, **bloquear/desbloquear**, **reenviar confirmação de e-mail**;
+  - **Pagamentos** do Mercado Pago (status e valor), **Renovações** (vencem em 7 dias / vencidos);
+  - **Cupons** (percentual ou fixo, validade, limite de usos, só 1º pagamento; aplicados no checkout, uso contado só com
+    pagamento aprovado e desfeito no estorno); **Novidades** (pop-up para os usuários logados, com visto/fechado);
+  - **Atividade**: auditoria das ações do Master e dos eventos (cadastro, pagamento aprovado, estorno); **Config**: preço e teste.
 - **Perfil**: editar nome, trocar senha (pede a atual; encerra as outras sessões), **foto** (reduzida no aparelho para
   até 512×512; o servidor confere os bytes e aceita até 300 KB; guardada no banco).
 - **Alertas** (Perfil → Alertas): conectar o **WhatsApp** com **opt-in explícito** e código (ou usar o celular já
@@ -162,7 +168,9 @@ public/           manifest, ícones (cofre com “K”, SVG + PNG)
 server/
   auth/           cadastro (código e-mail + celular), login, sessão/CSRF, esqueci senha, Master (SUPERADMIN_EMAILS)
   billing/        Mercado Pago (Checkout Pro, webhook x-signature), regras da assinatura, lembrete de vencimento
-  master/         Painel Master
+  master/         Painel Master (dashboard, clientes, pagamentos, renovações, cupons, atividade, CSV)
+  coupons/        cupons de desconto (preço final sempre calculado no servidor)
+  novidades/      avisos do Master (pop-up) e marcação de visto
   perfil/         nome, senha, foto
   alertas/        configuração, WhatsApp com opt-in, sincronização mínima, agendador idempotente
   lib/            e-mail (Brevo/SMTP), WhatsApp Cloud API, código por WhatsApp/SMS, utilidades

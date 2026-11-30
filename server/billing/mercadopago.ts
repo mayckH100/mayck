@@ -49,18 +49,19 @@ async function mp(path: string, init: RequestInit = {}) {
   return body;
 }
 
-/** Referência externa: "kofre|<userId>|MENSAL|p=<preçoCentavos>" (só o servidor cria preferências). */
-export const buildReference = (userId: string, priceCents: number) => `kofre|${userId}|MENSAL|p=${Math.round(priceCents)}`;
-export function parseReference(ref: unknown): { userId: string; priceCents: number } | null {
+/** Referência externa: "kofre|<userId>|MENSAL|p=<preçoCentavos>[|c=<CUPOM>]" (só o servidor cria preferências; p = valor final). */
+export const buildReference = (userId: string, priceCents: number, couponCode?: string | null) =>
+  `kofre|${userId}|MENSAL|p=${Math.round(priceCents)}${couponCode ? `|c=${couponCode}` : ''}`;
+export function parseReference(ref: unknown): { userId: string; priceCents: number; couponCode?: string } | null {
   if (typeof ref !== 'string') return null;
-  const m = /^kofre\|([A-Za-z0-9_-]{1,40})\|MENSAL\|p=(\d{1,9})$/.exec(ref);
-  return m ? { userId: m[1], priceCents: Number(m[2]) } : null;
+  const m = /^kofre\|([A-Za-z0-9_-]{1,40})\|MENSAL\|p=(\d{1,9})(?:\|c=([A-Z0-9_-]{3,30}))?$/.exec(ref);
+  return m ? { userId: m[1], priceCents: Number(m[2]), ...(m[3] ? { couponCode: m[3] } : {}) } : null;
 }
 
-export async function createPreference(input: { userId: string; priceCents: number; title: string; baseUrl: string; payerEmail?: string }) {
+export async function createPreference(input: { userId: string; priceCents: number; title: string; baseUrl: string; payerEmail?: string; couponCode?: string | null }) {
   const body = {
     items: [{ id: 'kofre-mensal', title: input.title, quantity: 1, currency_id: 'BRL', unit_price: Math.round(input.priceCents) / 100 }],
-    external_reference: buildReference(input.userId, input.priceCents),
+    external_reference: buildReference(input.userId, input.priceCents, input.couponCode),
     notification_url: `${input.baseUrl}/api/billing/mp/webhook`,
     statement_descriptor: 'KOFRE',
     back_urls: {

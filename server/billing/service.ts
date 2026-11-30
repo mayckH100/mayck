@@ -170,3 +170,26 @@ export async function setBlocked(userId: string, blocked: boolean, actorUserId?:
   await prisma.subscription.update({ where: { id: s.id }, data: { status } });
   await prisma.billingEvent.create({ data: { userId, kind: blocked ? 'BLOCK' : 'UNBLOCK', actorUserId: actorUserId ?? null } });
 }
+
+/** Master: soma N dias a partir de max(agora, vencimento). Mantém teste/bloqueio como estão. */
+export async function extendDays(userId: string, days: number, actorUserId?: string) {
+  if (!Number.isInteger(days) || days < 1 || days > 3650) throw new SettingsError('Informe de 1 a 3650 dias.');
+  const s = await getSubscription(userId);
+  const now = new Date();
+  const base = s.validUntil.getTime() > now.getTime() ? s.validUntil : now;
+  const validUntil = new Date(base.getTime() + days * DAY);
+  const updated = await prisma.subscription.update({ where: { id: s.id }, data: { validUntil } });
+  await prisma.billingEvent.create({ data: { userId, kind: 'EXTEND', actorUserId: actorUserId ?? null, prevValidUntil: s.validUntil, newValidUntil: validUntil } });
+  return { prev: s.validUntil, subscription: updated };
+}
+
+/** Master: reativa o teste grátis por N dias a partir de agora (padrão: dias de teste da configuração). Bloqueio continua. */
+export async function resetTrial(userId: string, days?: number, actorUserId?: string) {
+  const n = days ?? Math.max(1, (await getSettings()).trialDays);
+  if (!Number.isInteger(n) || n < 1 || n > 365) throw new SettingsError('Dias de teste inválidos (1 a 365).');
+  const s = await getSubscription(userId);
+  const validUntil = new Date(Date.now() + n * DAY);
+  const updated = await prisma.subscription.update({ where: { id: s.id }, data: { validUntil, source: 'TRIAL', status: s.status === 'BLOQUEADA' ? 'BLOQUEADA' : 'TRIAL' } });
+  await prisma.billingEvent.create({ data: { userId, kind: 'TRIAL_RESET', actorUserId: actorUserId ?? null, prevValidUntil: s.validUntil, newValidUntil: validUntil } });
+  return { prev: s.validUntil, days: n, subscription: updated };
+}
