@@ -21,6 +21,15 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.61.1',
+    data: '30/11/2026',
+    titulo: 'Novo app da MCK: Minha Caixa Kofre',
+    itens: [
+      'O site da MCK agora apresenta o Minha Caixa Kofre, novo app para organizar contas a pagar, boletos e receitas, com aviso de vencimento e limite de gastos por e-mail.',
+      'Custa R$ 15 por mês, com teste grátis de 2 dias sem cartão, em minha-caixa-kofre.onrender.com.',
+    ],
+  },
+  {
     versao: '1.61.0',
     data: '29/11/2026',
     titulo: 'Personalize o menu',

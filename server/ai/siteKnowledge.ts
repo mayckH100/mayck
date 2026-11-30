@@ -91,6 +91,16 @@ export const MCK_DIFERENCIAIS = [
   'Não confundir com a "MCK Desenvolvimento de Sistemas LTDA" nem com o Grupo MCK Automação: são outras empresas.',
 ].map((l) => `- ${l}`).join('\n');
 
+/**
+ * v1.61.1: outro app da MCK, vendido fora do MCKBOT (site próprio). Só estes fatos: não invente recursos, planos ou prazos além deles.
+ * Fica separado porque o texto da página inicial é cortado em PAGE_MAX e a seção do app viria depois do corte.
+ */
+export const MCK_OUTROS_APPS = [
+  'OUTROS APPS DA MCK (fora dos planos do MCKBOT; não entram no Plano Completo):',
+  '- Minha Caixa Kofre (novo): app para organizar contas a pagar, boletos e receitas, com alertas de vencimento e limite de gastos por e-mail. Os dados financeiros ficam no próprio celular (app instalável pelo navegador, PWA). Custa R$ 15 por mês, com teste grátis de 2 dias sem cartão. Site: https://minha-caixa-kofre.onrender.com',
+  '- Sobre o Minha Caixa Kofre, use só as informações acima. Para outras dúvidas dele, indique o site do app ou a equipe da MCK.',
+].join('\n');
+
 /** Regras de comparação com concorrentes (sempre honestas). */
 export const COMPETITOR_RULES = [
   'QUANDO O CLIENTE COMPARAR COM CONCORRENTES (outra empresa, outro sistema, "qual a diferença", "é melhor que…", "é mais barato que…"):',
@@ -105,7 +115,7 @@ export async function knowledgePromptSection(s: Pick<AiSettings, 'useMckSite' | 
   if (s.useMckSite) {
     const site = siteText();
     const prices = await livePricesText().catch(() => '');
-    out.push('### SITE OFICIAL DA EMPRESA (MCK DESENVOLVIMENTO) — use como base de conhecimento', site || '(páginas do site indisponíveis)', prices, '### FIM DO SITE');
+    out.push('### SITE OFICIAL DA EMPRESA (MCK DESENVOLVIMENTO) — use como base de conhecimento', site || '(páginas do site indisponíveis)', prices, MCK_OUTROS_APPS, '### FIM DO SITE');
   }
   const notes = s.competitorNotes?.trim();
   if (s.useMckSite || notes || s.webSearch) {
