@@ -16,6 +16,7 @@ import { Perfil, Avatar } from './pages/Perfil';
 import { Alertas } from './pages/Alertas';
 import { Master } from './pages/Master';
 import { useSession } from './auth/session-context';
+import { APP_VERSION, unseenEntries, type ChangelogEntry } from './lib/changelog';
 
 const svg = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -38,6 +39,17 @@ export default function App() {
   const [viewing, setViewing] = useState<number | null>(null);
   const [creating, setCreating] = useState<{ boleto: boolean } | null>(null);
   const [pending, setPending] = useState<Installment[] | null>(null);
+  const [whatsNew, setWhatsNew] = useState<ChangelogEntry[] | null>(null);
+
+  // "O que há de novo": uma vez por versão (guardado no aparelho).
+  useEffect(() => {
+    getSetting<string | null>('versaoVista', null).then((v) => {
+      const list = unseenEntries(v);
+      if (list.length) setWhatsNew(list);
+      else if (v !== APP_VERSION) void setSetting('versaoVista', APP_VERSION);
+    }).catch(() => undefined);
+  }, []);
+  const closeWhatsNew = () => { setWhatsNew(null); void setSetting('versaoVista', APP_VERSION); };
 
   const checkPending = useCallback(async (force = false) => {
     const snoozeUntil = await getSetting<number>('snoozeUntil', 0);
@@ -127,6 +139,19 @@ export default function App() {
               </li>
             ))}
           </ul>
+        </Modal>
+      )}
+
+      {whatsNew && !pending && !paying && !creating && (
+        <Modal title={`O que há de novo na versão ${APP_VERSION}`} onClose={closeWhatsNew}
+          footer={<button className="btn primary block" onClick={closeWhatsNew}>Entendi</button>}>
+          {whatsNew.map((e) => (
+            <div key={e.versao} className="whats-new">
+              <h3 className="card-title">{e.titulo}</h3>
+              <ul>{e.itens.map((t, i) => <li key={i}>{t}</li>)}</ul>
+            </div>
+          ))}
+          <button className="link small" onClick={() => { closeWhatsNew(); setTab('rendas'); }}>Cadastrar meu salário pelo bruto →</button>
         </Modal>
       )}
 

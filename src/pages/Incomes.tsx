@@ -1,10 +1,12 @@
-import { useState } from 'react';
+import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Income, type Recurrence } from '../lib/db';
 import { formatBRL } from '../lib/money';
 import { addDays, formatBR, isValidISO, parseISO, todayISO } from '../lib/dates';
 import { incomeOccurrences } from '../lib/projection';
 import { DateInput, Empty, Field, Modal, MoneyInput, toast } from '../components/ui';
+import { calcularSalario, type SalarioInput } from '../lib/folha/salario';
+import { Demonstrativo, SalarioBrutoFields, descontosPadrao } from '../components/SalarioBruto';
 
 export function Incomes() {
   const [editing, setEditing] = useState<Income | 'new' | null>(null);
@@ -67,6 +69,7 @@ export function Incomes() {
                 <span className="item-title">{i.description}</span>
                 <span className="item-sub">
                   {typeName(i.typeId)} · {i.recurrence === 'mensal' ? `todo dia ${parseISO(i.startDate).d}` : `em ${formatBR(i.startDate)}`}
+                  {i.salario && <> · líquido de {formatBRL(i.salario.resultado.brutoCents)} bruto</>}
                 </span>
               </button>
               <span className="item-amount pos">{formatBRL(i.amountCents)}</span>
@@ -89,6 +92,9 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
   const [endDate, setEndDate] = useState(income?.endDate ?? '');
   const [newType, setNewType] = useState('');
   const [error, setError] = useState('');
+  const [porBruto, setPorBruto] = useState(!!income?.salario);
+  const [salario, setSalario] = useState<SalarioInput>(income?.salario?.input ?? { brutoCents: 0, dependentes: 0, descontos: descontosPadrao() });
+  const resultado = useMemo(() => (porBruto && salario.brutoCents > 0 ? calcularSalario(salario) : null), [porBruto, salario]);
 
   const effectiveType = typeId === '' ? types[0]?.id : typeId;
 
@@ -104,12 +110,17 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
   const save = async () => {
     setError('');
     if (!description.trim()) return setError('Informe a descrição.');
-    if (!amount || amount <= 0) return setError('Informe o valor.');
+    if (porBruto) {
+      if (!resultado) return setError('Informe o salário bruto.');
+      if (resultado.liquidoCents <= 0) return setError('Os descontos passaram do salário. Confira os valores.');
+    } else if (!amount || amount <= 0) return setError('Informe o valor.');
     if (!isValidISO(startDate)) return setError('Informe a data.');
     if (!effectiveType) return setError('Escolha o tipo.');
     const data: Income = {
-      description: description.trim(), typeId: effectiveType, amountCents: amount, recurrence, startDate,
+      description: description.trim(), typeId: effectiveType, amountCents: porBruto ? resultado!.liquidoCents : amount!, recurrence, startDate,
       endDate: recurrence === 'mensal' && endDate ? endDate : undefined, createdAt: income?.createdAt ?? Date.now(),
+      // Bruto e detalhamento ficam só neste aparelho (IndexedDB), junto com a renda.
+      salario: porBruto && resultado ? { input: { ...salario, descontos: (salario.descontos ?? []).filter((d) => d.ativo) }, resultado, calculadoEm: Date.now() } : undefined,
     };
     if (income?.id) await db.incomes.update(income.id, data as any);
     else await db.incomes.add(data);
@@ -140,7 +151,17 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
         <input className="grow" placeholder="Criar novo tipo (ex.: Aluguel recebido)" value={newType} onChange={(e) => setNewType(e.target.value)} />
         <button className="btn small" type="button" onClick={addType}>Criar</button>
       </div>
-      <Field label="Valor"><MoneyInput value={amount} onChange={setAmount} /></Field>
+      <div className="segmented" role="group" aria-label="Como informar o valor">
+        <button type="button" className={!porBruto ? 'on' : ''} onClick={() => setPorBruto(false)}>Valor recebido</button>
+        <button type="button" className={porBruto ? 'on' : ''} onClick={() => setPorBruto(true)}>Salário bruto (CLT)</button>
+      </div>
+      {porBruto ? (
+        <>
+          <SalarioBrutoFields value={salario} onChange={setSalario} />
+          {resultado && <Demonstrativo r={resultado} />}
+          <p className="small muted">A renda é salva pelo valor líquido. Cálculo estimado com as tabelas oficiais de {resultado?.ano ?? 2026} (INSS e IRRF); o holerite da empresa pode ter outros itens. Tudo fica só neste aparelho.</p>
+        </>
+      ) : <Field label="Valor"><MoneyInput value={amount} onChange={setAmount} /></Field>}
       <div className="segmented">
         <button className={recurrence === 'mensal' ? 'on' : ''} onClick={() => setRecurrence('mensal')}>Mensal</button>
         <button className={recurrence === 'unica' ? 'on' : ''} onClick={() => setRecurrence('unica')}>Única</button>

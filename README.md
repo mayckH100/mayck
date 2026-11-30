@@ -2,6 +2,8 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.1.0**: salário pelo bruto (INSS, IRRF 2026 com a isenção até R$ 5 mil, descontos da empresa e FGTS) e conta pelo valor da parcela. Veja o [CHANGELOG](CHANGELOG.md).
+
 **Versão 2.0.0**: conta com login, assinatura paga (R$ 15/mês, 2 dias grátis) e alertas por WhatsApp/e-mail.
 Os **dados financeiros continuam no aparelho** (IndexedDB). O servidor guarda só a conta (nome, e-mail, celular,
 foto), a assinatura, os pagamentos e as configurações — e, **apenas se a pessoa ligar os Alertas e autorizar**,

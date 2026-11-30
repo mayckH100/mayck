@@ -1,0 +1,17 @@
+import { describe, it, expect } from 'vitest';
+import { readFileSync } from 'node:fs';
+import { APP_VERSION, CHANGELOG, compareVersions, unseenEntries } from '../changelog';
+
+describe('changelog / versão', () => {
+  it('APP_VERSION igual ao package.json e com entrada no changelog', () => {
+    expect(APP_VERSION).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
+    expect(APP_VERSION).toBe('2.1.0');
+    expect(CHANGELOG[0].versao).toBe(APP_VERSION);
+  });
+  it('mostra só o que ainda não foi visto', () => {
+    expect(compareVersions('2.1.0', '2.0.9')).toBeGreaterThan(0);
+    expect(unseenEntries('2.0.0').map((e) => e.versao)).toEqual(['2.1.0']);
+    expect(unseenEntries('2.1.0')).toEqual([]);
+    expect(unseenEntries(null).map((e) => e.versao)).toEqual([APP_VERSION]);
+  });
+});

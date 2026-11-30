@@ -13,6 +13,10 @@ page.on('console', (m) => m.type() === 'error' && errors.push('console: ' + m.te
 await page.goto(BASE);
 await page.getByText('Bem-vindo ao seu Kofre').waitFor();
 log('app carregou, onboarding visível');
+await page.getByText(/O que há de novo na versão/).waitFor({ timeout: 5000 });
+await page.screenshot({ path: OUT + '00-novidades-2.1.0.png' });
+await page.getByRole('button', { name: 'Entendi' }).click();
+log('"O que há de novo" (2.1.0) exibido uma vez');
 
 // Renda
 await page.getByRole('button', { name: 'Rendas' }).click();
@@ -23,6 +27,18 @@ await page.locator('.modal .date-input input[inputmode=numeric]').first().fill('
 await page.getByRole('button', { name: 'Salvar' }).click();
 await page.getByText('todo dia 5').waitFor();
 log('renda mensal criada');
+await page.getByRole('button', { name: '+ Nova' }).click();
+await page.getByPlaceholder('Ex.: Salário empresa X').fill('Salário CLT');
+await page.getByRole('button', { name: 'Salário bruto (CLT)' }).click();
+await page.locator('.salario-fields .money input').first().fill('6.000,00');
+await page.locator('.desconto-row label', { hasText: 'Vale-transporte' }).click();
+await page.locator('.desconto-row.on .money input').first().fill('400');
+await page.getByText('Salário líquido').waitFor();
+await page.screenshot({ path: OUT + '01b-salario-bruto.png', fullPage: true });
+await page.locator('.modal .date-input input[inputmode=numeric]').first().fill('05/12/2026');
+await page.getByRole('button', { name: 'Salvar' }).click();
+await page.getByText(/líquido de R\$ 6\.000,00 bruto/).waitFor();
+log('salário pelo bruto: demonstrativo e líquido salvo');
 await page.getByRole('button', { name: '+ Nova' }).click();
 await page.getByPlaceholder('Ex.: Salário empresa X').fill('Freela site');
 await page.getByPlaceholder('Criar novo tipo (ex.: Aluguel recebido)').fill('Freelance');

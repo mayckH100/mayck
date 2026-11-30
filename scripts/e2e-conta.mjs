@@ -47,6 +47,8 @@ async function signup(page, { name, email, cel }) {
   await page.waitForTimeout(200);
   await page.getByLabel('Código de confirmação').fill(lastPhoneCode());
   await page.getByRole('button', { name: 'Confirmar e criar conta' }).click();
+  // 2.1.0: "O que há de novo" aparece uma vez por aparelho
+  await page.getByRole('button', { name: 'Entendi' }).click({ timeout: 4000 }).catch(() => {});
 }
 
 try {

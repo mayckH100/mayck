@@ -261,3 +261,26 @@ details summary { cursor: pointer; margin: .4rem 0; }
 .novidade-body { white-space: pre-line; margin: 0; line-height: 1.5; }
 .checkout-box { display: flex; flex-direction: column; gap: .3rem; }
 .audit-row { overflow-wrap: anywhere; }
+
+/* 2.1.0 — salário pelo bruto, demonstrativo e novidades */
+.subhead { margin: .8rem 0 .2rem; font-size: .95rem; }
+.descontos-list { margin: .3rem 0 .6rem; }
+.desconto-row { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .7rem; margin-bottom: .4rem; background: #fff; }
+.desconto-row.on { border-color: #b9e3c8; background: #f7fbf8; }
+.desconto-row label { cursor: pointer; font-weight: 600; }
+.desconto-row input[type=checkbox] { width: auto; flex: none; }
+.desconto-body { margin-top: .45rem; display: flex; flex-direction: column; gap: .35rem; }
+.segmented.small-seg { margin: 0; flex: none; }
+.segmented.small-seg button { padding: .35rem .7rem; }
+.demonstrativo { border: 1px solid var(--line); border-radius: var(--radius); padding: .4rem .8rem; margin: .6rem 0; background: #fff; }
+.demo-row { display: flex; justify-content: space-between; gap: .8rem; padding: .35rem 0; border-bottom: 1px dashed var(--line); font-size: .9rem; }
+.demo-row:last-child { border-bottom: 0; }
+.demo-row small { color: var(--muted); }
+.demo-row .neg { color: var(--neg); white-space: nowrap; }
+.demo-row > span:last-child { white-space: nowrap; font-variant-numeric: tabular-nums; }
+.demo-row.strong { font-weight: 700; }
+.demo-row.total { font-weight: 800; font-size: 1rem; border-top: 2px solid var(--line); border-bottom: 2px solid var(--line); color: var(--green); }
+.demo-row.info { color: var(--muted); }
+.whats-new ul { padding-left: 1.1rem; margin: .3rem 0 .8rem; }
+.whats-new li { margin: .3rem 0; line-height: 1.45; }
+.bill-summary strong { white-space: nowrap; }

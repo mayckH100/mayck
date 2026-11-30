@@ -8,6 +8,13 @@ export interface IncomeType {
   builtin?: boolean;
 }
 
+/** Salário calculado a partir do bruto (só no aparelho): entrada, resultado e quando foi calculado. */
+export interface IncomeSalario {
+  input: import('./folha/salario').SalarioInput;
+  resultado: import('./folha/salario').SalarioResultado;
+  calculadoEm: number;
+}
+
 export interface Income {
   id?: number;
   description: string;
@@ -18,6 +25,8 @@ export interface Income {
   startDate: string;
   /** mensal: último mês (opcional) */
   endDate?: string;
+  /** Presente quando a renda foi cadastrada pelo salário bruto: amountCents é o LÍQUIDO. */
+  salario?: IncomeSalario;
   createdAt: number;
 }
 

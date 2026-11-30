@@ -1,3 +1,4 @@
+import { APP_VERSION } from '../lib/changelog';
 import { useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting, setSetting } from '../lib/db';
@@ -111,7 +112,7 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
 
       <div className="card about">
         <h3 className="card-title">Sobre</h3>
-        <p className="muted small">Minha Caixa Kofre (MCK) · versão 2.0.0. Funciona offline e seus dados financeiros ficam neste aparelho. A conta (nome, e-mail, celular e assinatura) fica no nosso servidor; os dados mínimos das contas só vão para lá se você ligar os Alertas. Para instalar no Android: menu do Chrome → “Instalar app” ou “Adicionar à tela inicial”.</p>
+        <p className="muted small">Minha Caixa Kofre (MCK) · versão {APP_VERSION}. Funciona offline e seus dados financeiros ficam neste aparelho. A conta (nome, e-mail, celular e assinatura) fica no nosso servidor; os dados mínimos das contas só vão para lá se você ligar os Alertas. Para instalar no Android: menu do Chrome → “Instalar app” ou “Adicionar à tela inicial”.</p>
       </div>
     </section>
   );
