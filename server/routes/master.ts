@@ -11,6 +11,7 @@ import {
   renew, block, unblock, activateManual, setValidUntil,
 } from '../billing/service.js';
 import { PLAN_MODULES, planApps, type PlanCatalog } from '../billing/planCatalog.js';
+import { getRotasConfig, updateRotasConfig, validateRotasInput, valorMesRotas, startRotasTrial } from '../billing/rotasProduto.js';
 import { COUPON_CYCLES, COUPON_PRODUCTS, CODE_RE, MIN_FINAL_CENTS, normalizeCode } from '../billing/coupons.js';
 import { DEFAULT_SITE, getSiteSettings, updateSiteSettings } from '../lib/site-settings.js';
 import { backupDestinations, backupFileName, createBackupFile, runBackup } from '../lib/backup.js';
@@ -77,13 +78,20 @@ masterRouter.get('/dashboard', ah(async (_req, res) => {
   await ensureSubs((await prisma.organization.findMany({ select: { id: true } })).map((o) => o.id));
   const subs = await prisma.subscription.findMany();
   const empty = () => ({ ATIVA: 0, TRIAL: 0, VENCIDA: 0, BLOQUEADA: 0 } as Record<SubStatus, number>);
-  const byProduct = Object.fromEntries(PRODUCTS.map((p) => [p, empty()])) as Record<Product, Record<SubStatus, number>>;
+  const byProduct = Object.fromEntries([...PRODUCTS, 'ROTAS'].map((p) => [p, empty()])) as Record<Product | 'ROTAS', Record<SubStatus, number>>;
   const totals = empty();
   const { prices } = await getSettings();
   let mrrCents = 0;
+  // v1.62.0: MCK ROTAS no MRR = veículos ativos × preço por veículo de cada empresa com o ROTAS ativo (pago).
+  const rotasCfg = await getRotasConfig();
+  const rotasAtivas = subs.filter((s) => s.product === 'ROTAS' && effectiveStatus(s) === 'ATIVA').map((s) => s.orgId);
+  if (rotasAtivas.length) {
+    const vs = await prisma.frotaVeiculo.groupBy({ by: ['orgId'], where: { orgId: { in: rotasAtivas }, status: 'ATIVO' }, _count: { _all: true } });
+    for (const v of vs) mrrCents += valorMesRotas(v._count._all, rotasCfg.priceCents);
+  }
   for (const s of subs) {
     const st = effectiveStatus(s);
-    if (byProduct[s.product as Product]) byProduct[s.product as Product][st]++;
+    if (byProduct[s.product as Product | 'ROTAS']) byProduct[s.product as Product | 'ROTAS'][st]++;
     totals[st]++;
     if (st === 'ATIVA' && (PRODUCTS as readonly string[]).includes(s.product)) {
       const p = prices[s.product as Product];
@@ -240,7 +248,8 @@ masterRouter.get('/clients/:orgId', ah(async (req, res) => {
 
 const actionSchema = z.object({
   action: z.enum(['renew', 'set-date', 'block', 'unblock', 'activate', 'deactivate']),
-  product: z.enum(['MCKBOT', 'MCKMENSAGEM', 'COMBO']),
+  // v1.62.0: 'ROTAS' = assinatura do MCK ROTAS (as mesmas ações: bloquear/liberar, renovar, ativar, vencimento/estender teste).
+  product: z.enum(['MCKBOT', 'MCKMENSAGEM', 'COMBO', 'ROTAS']),
   cycle: z.enum(['MENSAL', 'ANUAL']).optional(),
   validUntil: z.string().datetime({ offset: true }).or(z.string().regex(/^\d{4}-\d{2}-\d{2}$/)).optional(),
   reason: z.string().trim().max(500).optional(),
@@ -251,6 +260,8 @@ masterRouter.post('/clients/:orgId/actions', ah(async (req, res) => {
   const body = actionSchema.parse(req.body);
   const actor = req.auth!.userId;
   const cycle = body.cycle ?? 'MENSAL';
+  // MCK ROTAS: a assinatura não nasce sozinha; a ação do Master cria o teste antes (e o histórico mostra os dois).
+  if (body.product === 'ROTAS') await startRotasTrial(org.id, actor);
   switch (body.action) {
     case 'renew': await renew(org.id, body.product, cycle, { source: 'MANUAL', actorUserId: actor }); break;
     case 'activate': await activateManual(org.id, body.product, cycle, actor); break;
@@ -268,6 +279,102 @@ masterRouter.post('/clients/:orgId/actions', ah(async (req, res) => {
   await audit(req, `master.client.${body.action}`, { orgId: org.id, entity: 'subscription', entityId: org.id, meta: { product: body.product, cycle: body.cycle, validUntil: body.validUntil, reason: body.reason } });
   const subs = await prisma.subscription.findMany({ where: { orgId: org.id }, orderBy: { product: 'asc' } });
   res.json({ ok: true, subscriptions: subs.map(subView) });
+}));
+
+// ---------- v1.62.0: Master central — todas as empresas de todos os apps ----------
+/** Apps (colunas) da lista única: MCKBOT, MCK Mensagens, Plano Completo (MCK ERP) e MCK ROTAS. */
+export const APPS_MASTER = ['MCKBOT', 'MCKMENSAGEM', 'COMBO', 'ROTAS'] as const;
+type AppMaster = (typeof APPS_MASTER)[number];
+type StatusApp = SubStatus | 'SEM';
+interface ColunaApp { status: StatusApp; plano: string | null; valorMensalCents: number | null; validUntil: string | null; ciclo: string | null; veiculos?: number }
+
+/** Status do Plano Completo a partir das duas assinaturas (o pior dos dois manda). */
+function statusCombo(a: StatusApp, b: StatusApp): StatusApp {
+  for (const st of ['SEM', 'BLOQUEADA', 'VENCIDA', 'TRIAL'] as const) if (a === st || b === st) return st;
+  return 'ATIVA';
+}
+
+masterRouter.get('/empresas', ah(async (req, res) => {
+  const q = String(req.query.q ?? '').trim();
+  const app = (APPS_MASTER as readonly string[]).includes(String(req.query.app)) ? (req.query.app as AppMaster) : null;
+  const status = ([...STATUS, 'SEM'] as string[]).includes(String(req.query.status)) ? (req.query.status as StatusApp) : null;
+  const page = pageOf(req);
+  const where = q
+    ? { OR: [{ name: { contains: q } }, { id: q }, { memberships: { some: { user: { OR: [{ email: { contains: q.toLowerCase() } }, { name: { contains: q } }] } } } }] }
+    : {};
+  const orgs = await prisma.organization.findMany({ where, orderBy: { createdAt: 'desc' }, select: { id: true, name: true, createdAt: true } });
+  const ids = orgs.map((o) => o.id);
+  await ensureSubs(ids); // MCKBOT e MCK Mensagens: teste sob demanda, como sempre (o MCK ROTAS não nasce sozinho)
+  const now = new Date();
+  const [subs, owners, frota, pagos, st, rotasCfg] = await Promise.all([
+    prisma.subscription.findMany({ where: { orgId: { in: ids } } }),
+    prisma.membership.findMany({ where: { orgId: { in: ids }, role: 'OWNER' }, orderBy: { createdAt: 'asc' }, include: { user: { select: { name: true, email: true, disabledAt: true } } } }),
+    prisma.frotaVeiculo.groupBy({ by: ['orgId'], where: { orgId: { in: ids }, status: 'ATIVO' }, _count: { _all: true } }),
+    // Último plano pago (Mercado Pago ou ativação/renovação manual com ciclo) de cada empresa: MCKBOT, MCKMENSAGEM ou COMBO.
+    prisma.billingEvent.findMany({ where: { orgId: { in: ids }, product: { in: [...PLAN_PRODUCTS] }, OR: [{ kind: 'MP' }, { kind: 'MANUAL', cycle: { not: null } }] }, orderBy: { createdAt: 'desc' }, select: { orgId: true, product: true, cycle: true } }),
+    getSettings(),
+    getRotasConfig(),
+  ]);
+  const subsDe = new Map<string, typeof subs>();
+  for (const x of subs) { const l = subsDe.get(x.orgId) ?? []; l.push(x); subsDe.set(x.orgId, l); }
+  const donoDe = new Map<string, (typeof owners)[number]['user']>();
+  for (const m of owners) if (!donoDe.has(m.orgId)) donoDe.set(m.orgId, m.user);
+  const veicDe = new Map(frota.map((v) => [v.orgId, v._count._all]));
+  const ultimoPago = new Map<string, { product: string; cycle: string | null }>();
+  for (const e of pagos) if (!ultimoPago.has(e.orgId)) ultimoPago.set(e.orgId, e);
+  const mensal = (code: PlanProduct, ciclo: string | null) => (ciclo === 'ANUAL' ? Math.round(st.prices[code].ANUAL / 12) : st.prices[code].MENSAL);
+  const cicloNome = (c: string | null) => (c === 'ANUAL' ? 'anual' : 'mensal');
+
+  const linhas = orgs.map((o) => {
+    const l = subsDe.get(o.id) ?? [];
+    const sub = (p: string) => l.find((x) => x.product === p);
+    const stOf = (p: string): StatusApp => { const x = sub(p); return x ? effectiveStatus(x, now) : 'SEM'; };
+    const pago = ultimoPago.get(o.id);
+    const noCombo = pago?.product === 'COMBO';
+    const col = (p: Product): ColunaApp => {
+      const x = sub(p);
+      const status = stOf(p);
+      const plano = status === 'SEM' ? null : status === 'TRIAL' ? 'Teste grátis' : noCombo ? `Dentro do ${st.plans.COMBO.name}` : `${st.plans[p].name} ${cicloNome(x?.cycle ?? null)}`;
+      return { status, plano, valorMensalCents: status === 'SEM' || status === 'TRIAL' || noCombo ? null : mensal(p, x?.cycle ?? null), validUntil: x ? x.validUntil.toISOString() : null, ciclo: x?.cycle ?? null };
+    };
+    const comboSt = statusCombo(stOf('MCKBOT'), stOf('MCKMENSAGEM'));
+    const comboVence = [sub('MCKBOT'), sub('MCKMENSAGEM')].filter(Boolean).map((x) => x!.validUntil.getTime());
+    const combo: ColunaApp = {
+      status: comboSt,
+      plano: noCombo ? `${st.plans.COMBO.name} ${cicloNome(pago!.cycle)}` : comboSt === 'TRIAL' ? 'Teste grátis' : null,
+      valorMensalCents: noCombo && comboSt === 'ATIVA' ? mensal('COMBO', pago!.cycle) : null,
+      validUntil: comboVence.length ? new Date(Math.min(...comboVence)).toISOString() : null, ciclo: noCombo ? pago!.cycle : null,
+    };
+    // Sem compra do Plano Completo, ter os dois apps pagos à parte não é "Plano Completo ativo": mostra sem plano.
+    if (!noCombo && combo.status === 'ATIVA') combo.status = 'SEM';
+    const rs = sub('ROTAS');
+    const veiculos = veicDe.get(o.id) ?? 0;
+    const rotasSt = stOf('ROTAS');
+    const rotas: ColunaApp = {
+      status: rotasSt, plano: rotasSt === 'SEM' ? null : rotasSt === 'TRIAL' ? 'Teste grátis' : `${rotasCfg.name} por veículo`,
+      valorMensalCents: rotasSt === 'SEM' ? null : valorMesRotas(veiculos, rotasCfg.priceCents), validUntil: rs ? rs.validUntil.toISOString() : null, ciclo: rs?.cycle ?? null, veiculos,
+    };
+    const dono = donoDe.get(o.id);
+    const apps: Record<AppMaster, ColunaApp> = { MCKBOT: col('MCKBOT'), MCKMENSAGEM: col('MCKMENSAGEM'), COMBO: combo, ROTAS: rotas };
+    // Valor mensal da empresa: só o que está pago (ATIVA). Plano Completo substitui MCKBOT + MCK Mensagens.
+    const totalMensalCents = (Object.values(apps) as ColunaApp[]).reduce((t, c) => t + (c.status === 'ATIVA' && c.valorMensalCents ? c.valorMensalCents : 0), 0);
+    return {
+      id: o.id, name: o.name, createdAt: o.createdAt.toISOString(),
+      owner: dono ? { name: dono.name, email: dono.email, disabled: !!dono.disabledAt } : null,
+      apps, totalMensalCents,
+    };
+  });
+  const filtradas = linhas.filter((r) => {
+    if (!app && !status) return true;
+    const cols = app ? [r.apps[app]] : (Object.values(r.apps) as ColunaApp[]);
+    return cols.some((c) => (status ? c.status === status : c.status !== 'SEM'));
+  });
+  const total = filtradas.length;
+  res.json({
+    items: filtradas.slice((page - 1) * PAGE_SIZE, page * PAGE_SIZE), total, page, pageSize: PAGE_SIZE,
+    apps: APPS_MASTER.map((id) => ({ id, name: id === 'ROTAS' ? rotasCfg.name : st.plans[id].name })),
+    rotas: { precoVeiculoCents: rotasCfg.priceCents },
+  });
 }));
 
 // ---------- Usuários ----------
@@ -350,7 +457,8 @@ async function settingsView() {
   // v1.52.0: promoção do 1º mês (faixa do site) e preço antigo garantido do reajuste (só leitura).
   const promoAgora = s.promo.enabled && !!s.promo.ate && Date.now() <= Date.parse(s.promo.ate);
   const legacy = s.legacy ? { ate: s.legacy.ate.toISOString(), prices: s.legacy.prices, introOffer: s.legacy.introOffer } : null;
-  return { prices: s.prices, plans: s.plans, introOffer: s.introOffer, promo: s.promo, promoValendo: promoAgora, legacy, planStats: await planSubscriberStats(s.plans), modules: PLAN_MODULES, trialDays: s.trialDays, mpWebhookSecret: maskSecret(secret), mpWebhookSecretConfigured: !!secret, mpConfigured: !!process.env.MP_ACCESS_TOKEN, mpCheck, products: PLAN_PRODUCTS, cycles: CYCLES };
+  const rotas = await getRotasConfig();
+  return { rotas, prices: s.prices, plans: s.plans, introOffer: s.introOffer, promo: s.promo, promoValendo: promoAgora, legacy, planStats: await planSubscriberStats(s.plans), modules: PLAN_MODULES, trialDays: s.trialDays, mpWebhookSecret: maskSecret(secret), mpWebhookSecretConfigured: !!secret, mpConfigured: !!process.env.MP_ACCESS_TOKEN, mpCheck, products: PLAN_PRODUCTS, cycles: CYCLES };
 }
 
 masterRouter.get('/settings', ah(async (_req, res) => res.json(await settingsView())));
@@ -361,7 +469,7 @@ const planRow = z.object({
   name: z.string().max(200).optional(),
   desc: z.string().max(1000).optional(),
   features: z.array(z.string().max(500)).max(30).optional(),
-  modules: z.object({ MCKBOT: z.boolean().optional(), MCKMENSAGEM: z.boolean().optional(), ERP: z.boolean().optional() }).optional(),
+  modules: z.object({ MCKBOT: z.boolean().optional(), MCKMENSAGEM: z.boolean().optional(), ERP: z.boolean().optional(), ROTAS: z.boolean().optional() }).optional(),
   visible: z.boolean().optional(),
 });
 const priceRow = z.object({ MENSAL: cents.optional(), ANUAL: cents.optional() });
@@ -379,17 +487,22 @@ masterRouter.put('/settings', ah(async (req, res) => {
       precos: z.object({ MCKBOT: z.number().int().min(100).max(100_000_000).optional(), MCKMENSAGEM: z.number().int().min(100).max(100_000_000).optional(), COMBO: z.number().int().min(100).max(100_000_000).optional() }).optional(),
     }).optional(),
     mpWebhookSecret: z.string().trim().max(500).nullable().optional(),
+    // v1.62.0: MCK ROTAS (produto próprio): nome, preço por veículo ativo/mês, visível para venda e dias de teste.
+    rotas: z.object({ name: z.string().max(200).optional(), priceCents: cents.optional(), visible: z.boolean().optional(), trialDays: z.number().int().min(0).max(365).optional() }).optional(),
   }).parse(req.body);
   const before = body.plans ? (await getSettings()).plans : null;
+  const { rotas, ...resto } = body;
+  if (rotas) { const err = validateRotasInput(rotas); if (err) throw badRequest(err); }
   try {
-    await updateSettings({ ...body, mpWebhookSecret: body.mpWebhookSecret === undefined ? undefined : body.mpWebhookSecret || null });
+    await updateSettings({ ...resto, mpWebhookSecret: body.mpWebhookSecret === undefined ? undefined : body.mpWebhookSecret || null });
+    if (rotas) await updateRotasConfig(rotas);
   } catch (e) {
     if (e instanceof SettingsError) throw badRequest(e.message);
     throw e;
   }
   // Auditoria: o que mudou nos planos (módulos e "visível" de cada um), sem textos longos.
   const plansMeta = before && body.plans ? Object.fromEntries(Object.keys(body.plans).map((k) => [k, { modules: body.plans![k as PlanProduct]?.modules, visible: body.plans![k as PlanProduct]?.visible, name: body.plans![k as PlanProduct]?.name, before: { modules: before[k as PlanProduct].modules, visible: before[k as PlanProduct].visible } }])) : undefined;
-  await audit(req, 'master.settings.update', { orgId: null, entity: 'platform_settings', entityId: 'default', meta: { trialDays: body.trialDays, prices: body.prices, plans: plansMeta, introOffer: body.introOffer, promo: body.promo, mpWebhookSecretChanged: body.mpWebhookSecret !== undefined } });
+  await audit(req, 'master.settings.update', { orgId: null, entity: 'platform_settings', entityId: 'default', meta: { trialDays: body.trialDays, prices: body.prices, rotas: body.rotas, plans: plansMeta, introOffer: body.introOffer, promo: body.promo, mpWebhookSecretChanged: body.mpWebhookSecret !== undefined } });
   res.json(await settingsView());
 }));
 
