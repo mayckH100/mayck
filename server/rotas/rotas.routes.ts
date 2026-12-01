@@ -20,12 +20,22 @@ import { calcularFolha, dividirPagamento } from '../lib/folha.js';
 import { rotasAcesso, startRotasTrial, getRotasConfig } from '../billing/rotasProduto.js';
 import { billingConfigured } from '../billing/mercadopago.js';
 import { TIPOS_VEICULO, COMBUSTIVEIS, STATUS_ROTA, normalizarPlaca, placaValida, kmReal, alertaKm, vencimentosFrota } from './rotasRegras.js';
+import { normalizarDias, temJanela } from './rotasJanela.js';
+import { geocodificar } from './geocodificar.js';
+import { lerFotoIa, leituraIaPronta, chaveNfeValida, type TipoFoto } from './leituraNf.js';
+import { detectImageMime } from '../lib/announcements.js';
+import { mckQuotaHitToday } from '../ai/mckQuota.js';
 
 export const rotasRouter = Router();
 
 const txt = (n: number) => z.string().trim().max(n).default('');
 const dataOpc = z.union([z.literal(''), z.null(), z.string().refine(isoValida, 'Data inválida (use AAAA-MM-DD)')]).transform((v) => v || null).optional();
 const intOpc = z.union([z.null(), z.number().int().min(0).max(9_999_999)]).optional();
+/** v1.63.0: hora "HH:MM" ou vazio. */
+const horaTxt = z.string().trim().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:MM)').default('');
+/** v1.63.0: dias de recebimento ("SEG,TER,...") normalizados; vazio = não informado. */
+const diasTxt = z.string().trim().max(40).default('').transform(normalizarDias);
+const coordOpc = (max: number) => z.union([z.null(), z.number().min(-max).max(max)]).optional();
 const gestor = (req: Request) => req.auth?.role === 'OWNER' || req.auth?.role === 'ADMIN';
 
 async function hojeDa(orgId: string) {
@@ -138,18 +148,38 @@ const localSchema = z.object({
   nome: z.string().trim().min(2, 'Informe o nome').max(120), papel: z.enum(['ORIGEM', 'DESTINO', 'AMBOS']).default('AMBOS'),
   cnpj: txt(20), endereco: txt(200), cidade: txt(80), uf: z.string().trim().max(2).toUpperCase().default(''), cep: txt(10),
   contato: txt(80), telefone: txt(30), instrucoes: txt(500),
+  // v1.63.0: janela de recebimento (HH:MM) e dias; coordenadas opcionais (ou geocodificadas no servidor)
+  recebeInicio: horaTxt, recebeFim: horaTxt, recebeDias: diasTxt, recebeObs: txt(200),
+  lat: coordOpc(90), lng: coordOpc(180),
 });
 rotasRouter.get('/locais', ah(async (req, res) => res.json(await prisma.frotaLocal.findMany({ where: { orgId: orgOf(req) }, orderBy: { nome: 'asc' } }))));
 rotasRouter.post('/locais', ah(async (req, res) => {
   soGestor(req);
   const l = await prisma.frotaLocal.create({ data: { ...localSchema.parse(req.body), orgId: orgOf(req) } });
-  res.status(201).json(l);
+  res.status(201).json(await geocodificarLocal(l));
 }));
 rotasRouter.put('/locais/:id', ah(async (req, res) => {
   soGestor(req);
   const a = await prisma.frotaLocal.findFirst({ where: { id: req.params.id, orgId: orgOf(req) } }); if (!a) throw notFound('Local');
-  res.json(await prisma.frotaLocal.update({ where: { id: a.id }, data: localSchema.partial().parse(req.body) }));
+  const b = localSchema.partial().parse(req.body);
+  // v1.63.0: endereço mudou sem coordenadas novas → apaga as antigas e geocodifica de novo
+  const mudouEndereco = (['endereco', 'cidade', 'uf', 'cep'] as const).some((k) => b[k] !== undefined && b[k] !== a[k]);
+  const extra = mudouEndereco && b.lat === undefined && b.lng === undefined ? { lat: null, lng: null, geoEm: null } : {};
+  const l = await prisma.frotaLocal.update({ where: { id: a.id }, data: { ...b, ...extra } });
+  res.json(await geocodificarLocal(l));
 }));
+
+/** v1.63.0: um local sem coordenadas é geocodificado (grátis) e o resultado fica guardado nele (cache). Nova tentativa só após 7 dias. */
+const REPETIR_GEO_MS = 7 * 86_400_000;
+async function geocodificarLocal<L extends { id: string; lat: number | null; lng: number | null; geoEm: Date | null; endereco: string; cidade: string; uf: string; cep: string }>(l: L): Promise<L> {
+  if (l.lat != null && l.lng != null) return l;
+  if (l.geoEm && Date.now() - l.geoEm.getTime() < REPETIR_GEO_MS) return l;
+  if (!l.endereco && !l.cep) return l;
+  const g = await geocodificar(l).catch(() => null);
+  const data = { geoEm: new Date(), ...(g ? { lat: g.lat, lng: g.lng } : {}) };
+  await prisma.frotaLocal.update({ where: { id: l.id }, data }).catch(() => undefined);
+  return { ...l, ...data };
+}
 rotasRouter.delete('/locais/:id', ah(async (req, res) => {
   soGestor(req);
   const a = await prisma.frotaLocal.findFirst({ where: { id: req.params.id, orgId: orgOf(req) } }); if (!a) throw notFound('Local');
@@ -179,10 +209,13 @@ async function conferirRota(orgId: string, b: { veiculoId?: string | null; motor
     const nome = p.nome || l?.nome || '';
     const endereco = p.endereco || (l ? [l.endereco, l.cidade, l.uf].filter(Boolean).join(', ') : '');
     if (!nome && !endereco) throw badRequest(`Parada ${i + 1}: informe o local, o nome ou o endereço`);
-    return { ...p, localId: p.localId ?? null, nome, endereco, quantidade: p.quantidade ?? null, seq: i + 1 };
+    // v1.63.0: a parada herda as coordenadas do Local quando o endereço é o dele
+    const doLocal = l && !p.endereco ? { lat: l.lat, lng: l.lng } : { lat: null, lng: null };
+    return { ...p, localId: p.localId ?? null, nome, endereco, quantidade: p.quantidade ?? null, seq: i + 1, ...doLocal };
   });
 }
-const incluir = { paradas: { orderBy: { seq: 'asc' as const } } };
+/** v1.63.0: fotos (data URL) ficam fora da listagem; vêm em /rotas/:id/paradas/:pid/fotos. */
+const incluir = { paradas: { orderBy: { seq: 'asc' as const }, omit: { fotoNf: true, fotoCanhoto: true } } };
 async function rotaVisivel(req: Request, id: string) {
   const orgId = orgOf(req);
   const r = await prisma.frotaRota.findFirst({ where: { id, orgId }, include: incluir });
@@ -192,6 +225,45 @@ async function rotaVisivel(req: Request, id: string) {
   return r;
 }
 const visaoRota = (r: any) => ({ ...r, kmReal: kmReal(r.hodometroInicial, r.hodometroFinal), alerta: alertaKm(r) });
+
+const soDig = (s: string) => (s ?? '').replace(/\D/g, '');
+const camposJanela = { recebeInicio: true, recebeFim: true, recebeDias: true, recebeObs: true } as const;
+/**
+ * v1.63.0: rota com a janela de recebimento e o CNPJ do Local de cada parada (para a previsão e o aviso na tela).
+ * Usado nas respostas de uma rota só; a listagem continua leve.
+ */
+async function visaoComJanela(orgId: string, r: any) {
+  const ids = [...new Set((r.paradas ?? []).map((p: any) => p.localId).filter(Boolean))] as string[];
+  const locais = ids.length ? await prisma.frotaLocal.findMany({ where: { orgId, id: { in: ids } }, select: { id: true, cnpj: true, ...camposJanela } }) : [];
+  const v = visaoRota(r);
+  return { ...v, paradas: v.paradas.map((p: any) => { const l = locais.find((x) => x.id === p.localId); return { ...p, localCnpj: l?.cnpj ?? '', janela: l ? { recebeInicio: l.recebeInicio, recebeFim: l.recebeFim, recebeDias: l.recebeDias, recebeObs: l.recebeObs } : null }; }) };
+}
+
+const janelaSchema = z.object({ recebeInicio: horaTxt, recebeFim: horaTxt, recebeDias: diasTxt, recebeObs: txt(200) });
+/**
+ * v1.63.0: liga a parada ao Local do CNPJ e grava nele a janela de recebimento (vale para todas as rotas futuras).
+ *  - CNPJ com 14 dígitos: atualiza todos os Locais da empresa com esse CNPJ; se não houver nenhum, cria um (destino) com o nome e o endereço da parada.
+ *  - Sem CNPJ: grava só no Local da parada (se ela tiver um).
+ * Devolve o id do Local ligado (ou null).
+ */
+async function ligarLocalPorCnpj(orgId: string, p: { localId: string | null; nome: string; endereco: string }, cnpjInformado: string, nomeNf: string, janela: z.infer<typeof janelaSchema> | null): Promise<string | null> {
+  const local = p.localId ? await prisma.frotaLocal.findFirst({ where: { id: p.localId, orgId } }) : null;
+  const cnpj = soDig(cnpjInformado) || soDig(local?.cnpj ?? '');
+  const dadosJanela = janela && temJanela(janela) ? janela : null;
+  if (cnpj.length === 14) {
+    const todos = await prisma.frotaLocal.findMany({ where: { orgId, cnpj: { not: '' } }, select: { id: true, cnpj: true } });
+    let mesmos = todos.filter((l) => soDig(l.cnpj) === cnpj).map((l) => l.id);
+    if (local && !soDig(local.cnpj)) { await prisma.frotaLocal.update({ where: { id: local.id }, data: { cnpj } }); mesmos = [...mesmos, local.id]; }
+    if (!mesmos.length) {
+      const novo = await prisma.frotaLocal.create({ data: { orgId, nome: (nomeNf || p.nome || `CNPJ ${cnpj}`).slice(0, 120), papel: 'DESTINO', cnpj, endereco: p.endereco.slice(0, 200), ...(dadosJanela ?? {}) } });
+      return novo.id;
+    }
+    if (dadosJanela) await prisma.frotaLocal.updateMany({ where: { orgId, id: { in: mesmos } }, data: dadosJanela });
+    return local && mesmos.includes(local.id) ? local.id : mesmos[0];
+  }
+  if (local && dadosJanela) await prisma.frotaLocal.update({ where: { id: local.id }, data: dadosJanela });
+  return local?.id ?? null;
+}
 
 rotasRouter.get('/rotas', ah(async (req, res) => {
   const orgId = orgOf(req);
@@ -205,7 +277,7 @@ rotasRouter.get('/rotas', ah(async (req, res) => {
   });
   res.json(l.map(visaoRota));
 }));
-rotasRouter.get('/rotas/:id', ah(async (req, res) => res.json(visaoRota(await rotaVisivel(req, req.params.id)))));
+rotasRouter.get('/rotas/:id', ah(async (req, res) => res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, req.params.id)))));
 rotasRouter.post('/rotas', ah(async (req, res) => {
   soGestor(req);
   const orgId = orgOf(req); const b = rotaSchema.parse(req.body);
@@ -220,7 +292,7 @@ rotasRouter.post('/rotas', ah(async (req, res) => {
         paradas: { create: paradas },
       }, include: incluir });
       auditar(req, 'rotas.rota.criar', 'frota_rota', r.id, null, { numero: r.numero, paradas: paradas.length });
-      return res.status(201).json(visaoRota(r));
+      return res.status(201).json(await visaoComJanela(orgId, r));
     } catch (e: any) { if (e?.code !== 'P2002') throw e; }
   }
   throw badRequest('Não foi possível numerar a rota, tente de novo');
@@ -239,7 +311,7 @@ rotasRouter.put('/rotas/:id', ah(async (req, res) => {
     if (paradas) { await tx.frotaParada.deleteMany({ where: { rotaId: a.id } }); await tx.frotaParada.createMany({ data: paradas.map((p) => ({ ...p, rotaId: a.id })) }); }
     return tx.frotaRota.update({ where: { id: a.id }, data: { ...(dados as any), status }, include: incluir });
   });
-  res.json(visaoRota(r));
+  res.json(await visaoComJanela(orgId, r));
 }));
 rotasRouter.delete('/rotas/:id', ah(async (req, res) => {
   soGestor(req);
@@ -250,6 +322,44 @@ rotasRouter.delete('/rotas/:id', ah(async (req, res) => {
   res.json({ ok: true });
 }));
 
+/**
+ * v1.63.0: completa as coordenadas das paradas que não têm (do Local, já guardadas como cache, ou geocodificando).
+ * Usado pelo botão "Ordenar pela mais próxima". Falha de geocodificação não quebra: a parada fica sem coordenadas.
+ */
+rotasRouter.post('/rotas/:id/geocodificar', ah(async (req, res) => {
+  const r = await rotaVisivel(req, req.params.id);
+  const orgId = orgOf(req);
+  const faltam = r.paradas.filter((p) => p.status === 'PENDENTE' && (p.lat == null || p.lng == null)).slice(0, 15);
+  const locais = new Map<string, Awaited<ReturnType<typeof geocodificarLocal>> | null>();
+  for (const p of faltam) {
+    let c: { lat: number | null; lng: number | null } | null = null;
+    if (p.localId) {
+      if (!locais.has(p.localId)) {
+        const l = await prisma.frotaLocal.findFirst({ where: { id: p.localId, orgId } });
+        locais.set(p.localId, l ? await geocodificarLocal(l) : null);
+      }
+      const l = locais.get(p.localId);
+      if (l?.lat != null && l.lng != null) c = { lat: l.lat, lng: l.lng };
+    }
+    // parada de um Local usa o cache do Local (inclusive a falha recente); só a parada avulsa é geocodificada pelo endereço
+    if (!c && !(p.localId && locais.get(p.localId)) && p.endereco) { const g = await geocodificar({ endereco: p.endereco }).catch(() => null); if (g) c = { lat: g.lat, lng: g.lng }; }
+    if (c) await prisma.frotaParada.update({ where: { id: p.id }, data: c });
+  }
+  res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, r.id)));
+}));
+
+/** v1.63.0: grava a nova ordem das paradas (gestor ou o motorista da rota), só antes de iniciar. */
+rotasRouter.post('/rotas/:id/ordem', ah(async (req, res) => {
+  const r = await rotaVisivel(req, req.params.id);
+  if (!['RASCUNHO', 'PLANEJADA', 'ATRIBUIDA'].includes(r.status)) throw badRequest('A ordem das paradas só muda antes de iniciar a rota');
+  const ids = z.object({ ids: z.array(z.string().max(40)).max(60) }).parse(req.body ?? {}).ids;
+  const atuais = r.paradas.map((p) => p.id);
+  if (ids.length !== atuais.length || new Set(ids).size !== ids.length || ids.some((x) => !atuais.includes(x))) throw badRequest('Lista de paradas não confere com a rota');
+  await prisma.$transaction(ids.map((pid, i) => prisma.frotaParada.update({ where: { id: pid }, data: { seq: i + 1 } })));
+  auditar(req, 'rotas.rota.ordem', 'frota_rota', r.id, { ordem: atuais }, { ordem: ids });
+  res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, r.id)));
+}));
+
 const hodo = z.object({ hodometro: z.number().int().min(0).max(9_999_999).optional(), observacao: z.string().trim().max(500).optional() });
 rotasRouter.post('/rotas/:id/iniciar', ah(async (req, res) => {
   const r = await rotaVisivel(req, req.params.id); const b = hodo.parse(req.body ?? {});
@@ -257,12 +367,12 @@ rotasRouter.post('/rotas/:id/iniciar', ah(async (req, res) => {
   if (r.status !== 'PAUSADA' && b.hodometro === undefined) throw badRequest('Informe o hodômetro inicial');
   const u = await prisma.frotaRota.update({ where: { id: r.id }, data: { status: 'EM_ANDAMENTO', ...(r.status !== 'PAUSADA' ? { hodometroInicial: b.hodometro, inicioEm: new Date() } : {}) }, include: incluir });
   auditar(req, 'rotas.rota.iniciar', 'frota_rota', r.id, { status: r.status }, { status: u.status, hodometro: b.hodometro });
-  res.json(visaoRota(u));
+  res.json(await visaoComJanela(orgOf(req), u));
 }));
 rotasRouter.post('/rotas/:id/pausar', ah(async (req, res) => {
   const r = await rotaVisivel(req, req.params.id);
   if (r.status !== 'EM_ANDAMENTO') throw badRequest('Só pausa rota em andamento');
-  res.json(visaoRota(await prisma.frotaRota.update({ where: { id: r.id }, data: { status: 'PAUSADA' }, include: incluir })));
+  res.json(await visaoComJanela(orgOf(req), await prisma.frotaRota.update({ where: { id: r.id }, data: { status: 'PAUSADA' }, include: incluir })));
 }));
 rotasRouter.post('/rotas/:id/concluir', ah(async (req, res) => {
   const r = await rotaVisivel(req, req.params.id); const b = hodo.parse(req.body ?? {});
@@ -277,7 +387,7 @@ rotasRouter.post('/rotas/:id/concluir', ah(async (req, res) => {
     return x;
   });
   auditar(req, 'rotas.rota.concluir', 'frota_rota', r.id, { status: r.status }, { status: u.status, hodometroFinal: b.hodometro, pendentes: pend });
-  res.json(visaoRota(u));
+  res.json(await visaoComJanela(orgOf(req), u));
 }));
 rotasRouter.post('/rotas/:id/cancelar', ah(async (req, res) => {
   soGestor(req);
@@ -286,7 +396,7 @@ rotasRouter.post('/rotas/:id/cancelar', ah(async (req, res) => {
   const motivo = z.object({ motivo: z.string().trim().min(3, 'Informe o motivo').max(300) }).parse(req.body ?? {}).motivo;
   const u = await prisma.frotaRota.update({ where: { id: r.id }, data: { status: 'CANCELADA', observacao: [r.observacao, `Cancelada: ${motivo}`].filter(Boolean).join('\n') }, include: incluir });
   auditar(req, 'rotas.rota.cancelar', 'frota_rota', r.id, { status: r.status }, { motivo });
-  res.json(visaoRota(u));
+  res.json(await visaoComJanela(orgOf(req), u));
 }));
 rotasRouter.post('/rotas/:id/paradas/:pid/registrar', ah(async (req, res) => {
   const r = await rotaVisivel(req, req.params.id);
@@ -295,12 +405,71 @@ rotasRouter.post('/rotas/:id/paradas/:pid/registrar', ah(async (req, res) => {
   const b = z.object({
     status: z.enum(['FEITA', 'PARCIAL', 'RECUSADA', 'FECHADO', 'AVARIA']), quantidadeFeita: intOpc, recebedor: txt(120), ocorrencia: txt(500),
     hodometro: z.number().int().min(0).max(9_999_999).optional(),
+    // v1.63.0: horário de recebimento informado pelo motorista (grava no Local do CNPJ) e o CNPJ, quando a parada não tem
+    janela: janelaSchema.optional(), cnpj: txt(20),
+    // v1.63.0: dados da NF e do canhoto (lidos por IA e conferidos) e as fotos
+    nf: nfSchema.optional(), canhoto: canhotoSchema.optional(),
+    fotoNf: fotoSchema, fotoCanhoto: fotoSchema,
   }).parse(req.body);
+  if (b.nf?.nfChave && !chaveNfeValida(b.nf.nfChave)) throw badRequest('Chave de acesso da NF inválida: confira os 44 números');
+  if (b.cnpj && ![0, 14].includes(soDig(b.cnpj).length)) throw badRequest('CNPJ inválido: informe os 14 dígitos');
   if (b.status !== 'FEITA' && !b.ocorrencia) throw badRequest('Descreva a ocorrência');
   if (b.status === 'PARCIAL' && (b.quantidadeFeita == null || (p.quantidade != null && b.quantidadeFeita >= p.quantidade))) throw badRequest('Entrega parcial: informe a quantidade feita, menor que a prevista');
-  const u = await prisma.frotaParada.update({ where: { id: p.id }, data: { status: b.status, quantidadeFeita: b.quantidadeFeita ?? (b.status === 'FEITA' ? p.quantidade : null), recebedor: b.recebedor, ocorrencia: b.ocorrencia, hodometro: b.hodometro ?? null, feitaEm: new Date() } });
+  // o CNPJ do destinatário da NF também liga (ou cria) o Local da parada
+  const cnpjLocal = b.cnpj || (p.tipo !== 'COLETA' ? b.nf?.nfDestinatarioCnpj ?? '' : '');
+  const localId = (b.janela || cnpjLocal) ? await ligarLocalPorCnpj(orgOf(req), p, soDig(cnpjLocal).length === 14 ? cnpjLocal : '', b.nf?.nfDestinatarioNome ?? '', b.janela ?? null) : p.localId;
+  const fotos = { ...(b.fotoNf !== undefined ? { fotoNf: b.fotoNf ? validarFoto(b.fotoNf) : null } : {}), ...(b.fotoCanhoto !== undefined ? { fotoCanhoto: b.fotoCanhoto ? validarFoto(b.fotoCanhoto) : null } : {}) };
+  const u = await prisma.frotaParada.update({ where: { id: p.id }, omit: { fotoNf: true, fotoCanhoto: true }, data: { ...(b.nf ?? {}), ...(b.canhoto ?? {}), ...fotos, ...(b.nf?.nfNumero && !p.notaFiscal ? { notaFiscal: b.nf.nfNumero } : {}), localId, status: b.status, quantidadeFeita: b.quantidadeFeita ?? (b.status === 'FEITA' ? p.quantidade : null), recebedor: b.recebedor, ocorrencia: b.ocorrencia, hodometro: b.hodometro ?? null, feitaEm: new Date() } });
   auditar(req, 'rotas.parada.registrar', 'frota_parada', p.id, { status: p.status }, { status: u.status });
   res.json(u);
+}));
+
+// ---------------- v1.63.0: NF e canhoto (foto lida por IA) ----------------
+/** Foto em data URL de até 5 MB (o navegador já comprime). undefined = mantém; null/"" = apaga. */
+const FOTO_MAX_BYTES = 5 * 1024 * 1024;
+const fotoSchema = z.union([z.null(), z.string().max(Math.ceil(FOTO_MAX_BYTES * 4 / 3) + 100, 'Foto muito grande: o máximo é 5 MB')]).optional();
+function validarFoto(dataUrl: string): string {
+  const m = /^data:([a-z/+.-]+);base64,([A-Za-z0-9+/]+={0,2})$/i.exec(dataUrl.trim());
+  if (!m) throw badRequest('Envie a foto como imagem JPG, PNG ou WEBP');
+  const bytes = Buffer.from(m[2], 'base64');
+  if (bytes.length > FOTO_MAX_BYTES) throw badRequest('Foto muito grande: o máximo é 5 MB');
+  const real = detectImageMime(bytes);
+  if (!real) throw badRequest('O arquivo não é uma imagem JPG, PNG ou WEBP');
+  return `data:${real};base64,${bytes.toString('base64')}`;
+}
+const cnpjTxt = z.string().trim().max(20).default('').transform(soDig).refine((c) => [0, 11, 14].includes(c.length), 'CNPJ inválido');
+const nfSchema = z.object({
+  nfNumero: z.string().trim().max(12).default('').transform(soDig), nfSerie: z.string().trim().max(4).default('').transform(soDig),
+  nfChave: z.string().trim().max(60).default('').transform(soDig), nfEmitenteCnpj: cnpjTxt, nfEmitenteNome: txt(120), nfDestinatarioCnpj: cnpjTxt, nfDestinatarioNome: txt(120),
+  nfValorCents: z.union([z.null(), z.number().int().min(0).max(100_000_000_00)]).optional(), nfVolumes: z.union([z.null(), z.number().int().min(0).max(1_000_000)]).optional(),
+  nfPesoKg: z.union([z.null(), z.number().min(0).max(1_000_000)]).optional(),
+});
+const canhotoSchema = z.object({ canhotoRecebedor: txt(120), canhotoDocumento: txt(40), canhotoDataHora: txt(40), canhotoAssinado: z.union([z.null(), z.boolean()]).optional() });
+
+/** A leitura por IA está disponível? (para a tela avisar antes de tirar a foto) */
+rotasRouter.get('/leitura-ia', ah(async (_req, res) => res.json({ disponivel: leituraIaPronta() })));
+
+/** Lê a foto da NF ou do canhoto por IA (MCK IA / Gemini) e devolve os campos para o motorista conferir. Não grava nada. */
+rotasRouter.post('/rotas/:id/paradas/:pid/ler-foto', ah(async (req, res) => {
+  const r = await rotaVisivel(req, req.params.id);
+  if (!r.paradas.some((x) => x.id === req.params.pid)) throw notFound('Parada');
+  const b = z.object({ tipo: z.enum(['NF', 'CANHOTO']), imagem: z.string().max(Math.ceil(FOTO_MAX_BYTES * 4 / 3) + 100, 'Foto muito grande: o máximo é 5 MB') }).parse(req.body ?? {});
+  const imagem = validarFoto(b.imagem);
+  const orgId = orgOf(req);
+  if (await mckQuotaHitToday(orgId).catch(() => false)) return res.json({ ok: false, motivo: 'cota', mensagem: 'Limite diário da MCK IA atingido. Preencha os campos à mão.' });
+  const t0 = Date.now();
+  const out = await lerFotoIa(imagem, b.tipo as TipoFoto);
+  if (out.ok || out.motivo === 'falhou') {
+    await prisma.aiUsage.create({ data: { orgId, provider: 'mck', model: out.ok ? out.modelo : 'gemini', success: out.ok, error: out.ok ? null : out.mensagem, latencyMs: Date.now() - t0, purpose: 'rotas-nf' } }).catch(() => undefined);
+  }
+  res.json(out);
+}));
+
+/** Fotos da parada (ficam fora da listagem por serem grandes). */
+rotasRouter.get('/rotas/:id/paradas/:pid/fotos', ah(async (req, res) => {
+  const r = await rotaVisivel(req, req.params.id);
+  if (!r.paradas.some((x) => x.id === req.params.pid)) throw notFound('Parada');
+  res.json(await prisma.frotaParada.findUnique({ where: { id: req.params.pid }, select: { fotoNf: true, fotoCanhoto: true } }));
 }));
 
 // ---------------- Painel ----------------
