@@ -16,7 +16,7 @@ export interface InstallmentDraft {
  */
 export function generateInstallments(totalCents: number, count: number, firstDue: string): InstallmentDraft[] {
   if (!Number.isInteger(totalCents) || totalCents <= 0) throw new Error('Valor total deve ser maior que zero.');
-  if (!Number.isInteger(count) || count < 1 || count > 420) throw new Error('Número de parcelas inválido (1 a 420).');
+  if (!Number.isInteger(count) || count < 1 || count > 600) throw new Error('Número de parcelas inválido (1 a 600).');
   const base = Math.floor(totalCents / count);
   const anchor = parseISO(firstDue).d;
   const list: InstallmentDraft[] = [];
@@ -42,7 +42,7 @@ export function sumCents(items: { amountCents: number }[]): number {
  */
 export function generateFromInstallment(installmentCents: number, count: number, firstDue: string): InstallmentDraft[] {
   if (!Number.isInteger(installmentCents) || installmentCents <= 0) throw new Error('Valor da parcela deve ser maior que zero.');
-  if (!Number.isInteger(count) || count < 1 || count > 420) throw new Error('Número de parcelas inválido (1 a 420).');
+  if (!Number.isInteger(count) || count < 1 || count > 600) throw new Error('Número de parcelas inválido (1 a 600).');
   const anchor = parseISO(firstDue).d;
   return Array.from({ length: count }, (_, i) => ({ number: i + 1, total: count, amountCents: installmentCents, dueDate: addMonthsClamped(firstDue, i, anchor) }));
 }

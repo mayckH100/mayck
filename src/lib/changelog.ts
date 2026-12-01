@@ -2,10 +2,19 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.2.0';
+export const APP_VERSION = '2.2.1';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.2.1',
+    data: '2026-12-01',
+    titulo: 'Nº de parcelas mais fácil de digitar',
+    itens: [
+      'Agora dá para apagar e digitar qualquer nº de parcelas (ex.: 250) sem o número pular para 420.',
+      'Limite de parcelas ampliado para 600.',
+    ],
+  },
   {
     versao: '2.2.0',
     data: '2026-12-01',

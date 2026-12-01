@@ -1,4 +1,5 @@
 import { useMemo, useState } from 'react';
+const MAX_PARCELAS = 600;
 import { db, type Bill, type Installment } from '../lib/db';
 import { deleteBill, mergeWithPaid, planFromInstallments, saveBillEdit, type EditDraft } from '../lib/billEdit';
 import { planInstallments, sumCents, type AmountMode, type InstallmentDraft } from '../lib/installments';
@@ -24,7 +25,9 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   const [category, setCategory] = useState(edit?.bill.category ?? '');
   /** Valor digitado: da parcela ou total, conforme o modo. */
   const [amount, setAmount] = useState<number | null>(initial?.amountCents ?? null);
-  const [count, setCount] = useState(initial?.count ?? 1);
+  const [count, setCountRaw] = useState(initial?.count ?? 1);
+  const [countText, setCountText] = useState(String(initial?.count ?? 1));
+  const setCount = (n: number) => { setCountRaw(n); setCountText(String(n)); };
   /** Escolha do cliente; o padrão é "valor da parcela" (o total é calculado). À vista, a parcela é o próprio total. */
   const [chosenMode, setChosenMode] = useState<AmountMode | null>(initial?.mode ?? null);
   const [bankName, setBankName] = useState(edit?.bill.bankName ?? '');
@@ -163,8 +166,15 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
           <MoneyInput id="valor-parcela" value={amount} onChange={setAmount} />
         </Field>
         <Field label="Nº de parcelas">
-          <input type="number" min={1} max={420} inputMode="numeric" value={count} aria-label="Nº de parcelas"
-            onChange={(e) => setCount(Math.max(1, Math.min(420, parseInt(e.target.value || '1', 10) || 1)))} />
+          <input type="text" inputMode="numeric" pattern="[0-9]*" maxLength={3} value={countText} aria-label="Nº de parcelas"
+            onFocus={(e) => e.target.select()}
+            onChange={(e) => {
+              const digits = e.target.value.replace(/\D/g, '').slice(0, 3);
+              setCountText(digits);
+              const n = parseInt(digits, 10);
+              if (n >= 1) setCountRaw(Math.min(MAX_PARCELAS, n));
+            }}
+            onBlur={() => setCount(Math.max(1, Math.min(MAX_PARCELAS, parseInt(countText, 10) || 1)))} />
         </Field>
       </div>
       <div className="chips">

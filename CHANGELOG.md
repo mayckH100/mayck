@@ -1,5 +1,10 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.2.1 — 01/12/2026
+
+- **Nº de parcelas**: o campo virou texto numérico com estado próprio. Antes, apagar o campo voltava para 1, e digitar "250" virava "1250", que era limitado a 420. Agora é possível apagar e digitar livremente, e o valor é validado ao sair do campo (1 a 600).
+- Limite de parcelas: de 420 para 600 (`installments.ts`).
+
 ## 2.2.0 — 01/12/2026
 
 Pagamento parcial, baixa automática e comprovantes por parcela.
