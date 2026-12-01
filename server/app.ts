@@ -145,11 +145,15 @@ export function createApp() {
   // v1.60.0: documentos da empresa aceitam arquivo de até 5 MB (em base64, ~7 MB): o corpo grande só é lido depois da sessão.
   const json1mb = express.json({ limit: '1mb' });
   const ROTA_DOC_EMPRESA = '/api/erp/empresa/documentos';
-  app.use((req, res, next) => (req.path.startsWith(ROTA_DOC_EMPRESA) ? next() : json1mb(req, res, next)));
+  // v1.63.0: MCK ROTAS: registrar a parada com as fotos da NF e do canhoto (até 5 MB cada, já comprimidas no navegador) e ler a foto por IA.
+  const ROTA_FOTOS_PARADA = /^\/api\/rotas\/rotas\/[^/]+\/paradas\/[^/]+\/(registrar|ler-foto)$/;
+  app.use((req, res, next) => (req.path.startsWith(ROTA_DOC_EMPRESA) || ROTA_FOTOS_PARADA.test(req.path) ? next() : json1mb(req, res, next)));
   app.use(cookieParser());
   app.use('/api', rateLimit({ windowMs: 60 * 1000, limit: () => config.API_RATE_LIMIT, standardHeaders: 'draft-7', legacyHeaders: false, message: { error: 'Muitas requisições. Aguarde um instante.' } }));
   app.use('/api', loadSession, csrfProtection);
   app.use(ROTA_DOC_EMPRESA, requireOrg, express.json({ limit: '8mb' }));
+  const json12mb = express.json({ limit: '12mb' });
+  app.use((req, res, next) => (ROTA_FOTOS_PARADA.test(req.path) && req.auth ? json12mb(req, res, next) : next())); // sem sessão: nem lê o corpo grande
 
   app.use('/api/auth', authRouter);
   app.use('/api/public/indica', publicReferralRouter); // programa de indicação: o código existe? (sem login)

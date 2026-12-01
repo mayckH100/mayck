@@ -21,6 +21,22 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.0',
+    data: '01/12/2026',
+    titulo: 'MCK ROTAS com Waze e Google Maps, paradas pela mais próxima, horário de recebimento e foto da nota lida por IA',
+    itens: [
+      'Em cada parada, botões para abrir no Waze ou no Google Maps. Na rota, o botão "Rota completa no Google Maps" leva as paradas que faltam, na ordem (até 10 por vez).',
+      'Novo botão "Ordenar pela mais próxima": antes de iniciar, o gestor ou o motorista organiza as paradas a partir de onde está (ou da primeira parada). Coletas vêm antes das entregas, e no empate vai antes quem fecha mais cedo.',
+      'WhatsApp: corrigido o QR code que ficava parado em "Conectando ao WhatsApp…". Se a conexão falhar, a tela agora mostra o motivo.',
+      'Os endereços ganham localização no mapa automaticamente, de graça. Endereço que não for encontrado continua funcionando e fica no fim da ordem.',
+      'Horário de recebimento por cliente: ao registrar a parada, o motorista informa o horário e os dias em que o local recebe. Fica guardado no cadastro do CNPJ e aparece nas próximas rotas. Também dá para preencher em Locais.',
+      'Previsão de chegada em cada parada e aviso quando a chegada cai fora do horário de recebimento ou num dia em que o local não recebe.',
+      'Foto da nota fiscal (DANFE) e do canhoto: a IA lê número, série, chave, emitente, destinatário, valor, volumes, peso, quem recebeu e se está assinado. Você confere e corrige antes de salvar.',
+      'A chave da nota é conferida (44 números com dígito verificador). O CNPJ do destinatário liga a entrega ao cadastro do cliente, ou cria o cadastro se ainda não existir.',
+      'Sem leitura por IA disponível, a foto fica guardada e os campos são preenchidos à mão. As fotos ficam na parada e podem ser vistas depois.',
+    ],
+  },
+  {
     versao: '1.62.0',
     data: '30/11/2026',
     titulo: 'Novo app MCK ROTAS e valor da parcela no financeiro',
