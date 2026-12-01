@@ -21,6 +21,17 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.1',
+    data: '01/12/2026',
+    titulo: 'MCK ROTAS: corrigir paradas com a rota em andamento',
+    itens: [
+      'Com a rota em andamento ou pausada, cada parada que ainda falta tem o botão "Editar parada": o gestor e o motorista da rota corrigem nome, endereço, cidade, UF, CEP, local (CNPJ), tipo e observação. Ao salvar, a localização no mapa, os links do Waze e do Google Maps e a previsão de chegada se atualizam.',
+      'O gestor também pode, com a rota em andamento, adicionar uma parada nova, remover uma parada que ainda falta, mudar a ordem das que faltam (setas) e usar "Ordenar pela mais próxima" só nelas. Paradas já registradas não mudam.',
+      'Toda alteração de parada fica no histórico, com quem alterou e quando.',
+      'Parada sem endereço cujo nome é um endereço (ex.: "Rua Itapetininga 144") agora aparece como endereço e abre certo no Waze e no Google Maps. No cadastro da rota, os campos Nome do cliente e Endereço ficaram mais claros.',
+    ],
+  },
+  {
     versao: '1.63.0',
     data: '01/12/2026',
     titulo: 'MCK ROTAS com Waze e Google Maps, paradas pela mais próxima, horário de recebimento e foto da nota lida por IA',
