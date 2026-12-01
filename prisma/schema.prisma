@@ -3329,6 +3329,11 @@ model FrotaParada {
   localId     String?
   nome        String   @default("")
   endereco    String   @default("")
+  // v1.63.1: cidade, UF, CEP e observação da parada (editáveis com a rota em andamento)
+  cidade      String   @default("")
+  uf          String   @default("")
+  cep         String   @default("")
+  observacao  String   @default("")
   quantidade  Int?
   unidade     String   @default("")
   notaFiscal  String   @default("")
