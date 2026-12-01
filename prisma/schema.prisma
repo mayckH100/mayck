@@ -3280,6 +3280,14 @@ model FrotaLocal {
   contato    String   @default("")
   telefone   String   @default("")
   instrucoes String   @default("")
+  // v1.63.0: coordenadas (geocodificação gratuita, guardada aqui como cache) e janela de recebimento
+  lat        Float?
+  lng        Float?
+  geoEm      DateTime? // última tentativa de geocodificar (com lat/lng nulos = não achou)
+  recebeInicio String @default("") // "HH:MM"
+  recebeFim    String @default("") // "HH:MM"
+  recebeDias   String @default("") // "SEG,TER,QUA,QUI,SEX,SAB,DOM" (vazio = não informado)
+  recebeObs    String @default("")
   createdAt  DateTime @default(now())
   updatedAt  DateTime @updatedAt
 
@@ -3330,6 +3338,26 @@ model FrotaParada {
   ocorrencia  String   @default("")
   feitaEm     DateTime?
   hodometro   Int?
+  // v1.63.0: coordenadas da parada (cópia do Local ou geocodificada)
+  lat         Float?
+  lng         Float?
+  // v1.63.0: dados lidos da NF (DANFE) e do canhoto (foto lida por IA e conferida pelo motorista)
+  nfNumero    String  @default("")
+  nfSerie     String  @default("")
+  nfChave     String  @default("") // 44 dígitos
+  nfEmitenteCnpj     String @default("")
+  nfEmitenteNome     String @default("")
+  nfDestinatarioCnpj String @default("")
+  nfDestinatarioNome String @default("")
+  nfValorCents Int?
+  nfVolumes    Int?
+  nfPesoKg     Float?
+  canhotoRecebedor String  @default("")
+  canhotoDocumento String  @default("")
+  canhotoDataHora  String  @default("")
+  canhotoAssinado  Boolean?
+  fotoNf      String? // data URL (até 5 MB, comprimida no navegador)
+  fotoCanhoto String? // data URL (até 5 MB, comprimida no navegador)
 
   @@index([rotaId])
 }
