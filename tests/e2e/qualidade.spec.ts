@@ -71,8 +71,10 @@ test.describe.serial('Telas críticas: cadastro, renovação e avisos', () => {
     const master = await signup(page, request, { email: MASTER_EMAIL, org: 'Plataforma E2E' });
     await page.getByRole('button', { name: 'Sair' }).click();
     await login(page, master.email, master.password);
-    // Menu lateral por módulo: o Painel Master aparece em "Trocar módulo".
-    await expect(page.getByRole('navigation').getByRole('link', { name: 'Painel Master' })).toBeVisible();
+    // v1.62.0: o Painel Master saiu do menu dos apps (painel central próprio); o link discreto fica no Perfil.
+    await expect(page.getByRole('navigation').getByRole('link', { name: 'Painel Master' })).toHaveCount(0);
+    await page.goto('/perfil');
+    await expect(page.getByTestId('link-master')).toBeVisible();
     await page.goto('/master?aba=avisos');
     await page.getByRole('button', { name: 'Novo aviso' }).click();
     await page.locator('input[type="file"]').setInputFiles({ name: 'aviso.png', mimeType: 'image/png', buffer: pngSolido(320, 160) });
