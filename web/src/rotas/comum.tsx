@@ -32,6 +32,8 @@ export interface Parada {
   canhotoRecebedor: string; canhotoDocumento: string; canhotoDataHora: string; canhotoAssinado: boolean | null;
   /** v1.63.0: janela de recebimento e CNPJ do Local (só na rota aberta) */
   janela?: JanelaLocal | null; localCnpj?: string;
+  /** v1.63.1: cidade, UF, CEP e observação da parada */
+  cidade?: string; uf?: string; cep?: string; observacao?: string;
 }
 export interface JanelaLocal { recebeInicio: string; recebeFim: string; recebeDias: string; recebeObs: string }
 export type StatusRota = keyof typeof NOME_STATUS_ROTA;

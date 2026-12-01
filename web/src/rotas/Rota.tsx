@@ -5,19 +5,19 @@
  */
 import { useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
-import { post, del } from '../api';
+import { post, put, del } from '../api';
 import { useAuth } from '../auth';
 import { useApi, Async, Modal, Field, useAction, fmtDate } from '../ui';
 import { brl } from '../erp/format';
 import { placaFormatada } from '../../../server/rotas/rotasRegras';
-import { linkGoogleMaps, linkRotaCompleta, linkWaze } from '../../../server/rotas/rotasNavegacao';
+import { enderecoParada, linkGoogleMaps, linkRotaCompleta, linkWaze, nomeParada, pareceEndereco, pontoParada } from '../../../server/rotas/rotasNavegacao';
 import { haversineKm, ordenarMaisProxima, temCoord, type Coord } from '../../../server/rotas/rotasGeo';
 import { DIAS_SEMANA, NOME_DIA, avisoJanela, diaDaSemana, fechaEm, hhmm, minutos, normalizarDias, previsaoChegadas, temJanela, textoJanela } from '../../../server/rotas/rotasJanela';
 import { FormRota } from './Rotas';
 import { NotaFiscal, VerFotos, corpoNf, dadosIniciais, problemasNf, type DadosNf } from './NotaFiscal';
-import { BadgeParada, BadgeRota, NOME_STATUS_PARADA, NOME_TIPO_PARADA, dataBr, intOuNull, km, type Motorista, type Parada, type Rota, type StatusParada, type Veiculo } from './comum';
+import { BadgeParada, BadgeRota, NOME_STATUS_PARADA, NOME_TIPO_PARADA, dataBr, intOuNull, km, type Local, type Motorista, type Parada, type Rota, type StatusParada, type Veiculo } from './comum';
 
-type Janela = null | 'iniciar' | 'concluir' | 'cancelar' | 'editar' | { parada: Parada } | { fotos: string };
+type Janela = null | 'iniciar' | 'concluir' | 'cancelar' | 'editar' | 'novaParada' | { parada: Parada } | { fotos: string } | { editarParada: Parada };
 
 export default function RotaDetalhe() {
   const { id = '' } = useParams();
@@ -40,6 +40,9 @@ export default function RotaDetalhe() {
         const naoComecou = ['RASCUNHO', 'PLANEJADA', 'ATRIBUIDA'].includes(r.status);
         const encerrada = ['CONCLUIDA', 'CANCELADA', 'OCORRENCIA'].includes(r.status);
         const pendentes = r.paradas.filter((p) => p.status === 'PENDENTE').length;
+        // v1.63.1: com a rota em andamento/pausada, paradas pendentes podem ser corrigidas (gestor e motorista); o gestor também adiciona, remove e reordena
+        const emCurso = r.status === 'EM_ANDAMENTO' || r.status === 'PAUSADA';
+        const podeOrdenar = naoComecou || (gestor && emCurso);
         // v1.63.0: previsão de chegada (30 km/h em linha reta + 15 min por parada) só das pendentes, na ordem
         const listaPend = r.paradas.filter((p) => p.status === 'PENDENTE');
         const agora = new Date();
@@ -54,11 +57,24 @@ export default function RotaDetalhe() {
           const aqui = await posicaoAtual();
           const g = await run(() => post<Rota>(`/rotas/rotas/${r.id}/geocodificar`, {}));
           if (!g) return;
-          const nova = ordenarMaisProxima(g.paradas, aqui, (p) => fechaEm(p.janela)); // empate: vai antes quem fecha antes
-          const sem = g.paradas.filter((p) => !temCoord(p)).length;
-          const msg = `Paradas ordenadas pela mais próxima${aqui ? ' a partir de onde você está' : ''}${sem ? ` · ${sem} sem localização ficaram no fim` : ''}`;
+          const alvo = naoComecou ? g.paradas : g.paradas.filter((p) => p.status === 'PENDENTE'); // em andamento: só as pendentes
+          const nova = ordenarMaisProxima(alvo, aqui, (p) => fechaEm(p.janela)); // empate: vai antes quem fecha antes
+          const sem = alvo.filter((p) => !temCoord(p)).length;
+          const msg = `${naoComecou ? 'Paradas' : 'Paradas pendentes'} ordenadas pela mais próxima${aqui ? ' a partir de onde você está' : ''}${sem ? ` · ${sem} sem localização ficaram no fim` : ''}`;
           const u = await run(() => post<Rota>(`/rotas/rotas/${r.id}/ordem`, { ids: nova.map((p) => p.id) }), msg);
           if (u) atualizar(u);
+        };
+        // v1.63.1: subir/descer uma parada pendente (as já registradas ficam onde estão)
+        const listaPendIds = listaPend.map((p) => p.id);
+        const mover = async (pid: string, d: -1 | 1) => {
+          const ids = [...listaPendIds]; const i = ids.indexOf(pid); const j = i + d;
+          if (i < 0 || j < 0 || j >= ids.length) return;
+          [ids[i], ids[j]] = [ids[j], ids[i]];
+          const u = await run(() => post<Rota>(`/rotas/rotas/${r.id}/ordem`, { ids }), 'Ordem atualizada'); if (u) atualizar(u);
+        };
+        const remover = async (p: Parada) => {
+          if (!confirm(`Remover a parada ${p.seq} (${nomeParada(p) || enderecoParada(p) || 'sem nome'})?`)) return;
+          const u = await run(() => del<Rota>(`/rotas/rotas/${r.id}/paradas/${p.id}`), 'Parada removida'); if (u) atualizar(u);
         };
         const excluir = async () => { if (!confirm(`Excluir a rota ${r.numero}?`)) return; if (await run(() => del(`/rotas/rotas/${r.id}`), 'Rota excluída')) nav('/rotas/rotas'); };
         return (
@@ -82,8 +98,9 @@ export default function RotaDetalhe() {
                 {r.status === 'PAUSADA' && <button className="btn primary" disabled={busy} onClick={retomar}>▶ Retomar</button>}
                 {r.status === 'EM_ANDAMENTO' && <button className="btn" disabled={busy} onClick={pausar}>⏸ Pausar</button>}
                 {(r.status === 'EM_ANDAMENTO' || r.status === 'PAUSADA') && <button className="btn primary" disabled={busy} onClick={() => setJanela('concluir')}>✓ Concluir</button>}
-                {naoComecou && r.paradas.length > 1 && <button className="btn" disabled={busy} onClick={ordenar} title="Usa a localização do celular (se liberada) e as coordenadas dos endereços">📍 Ordenar pela mais próxima</button>}
+                {podeOrdenar && (naoComecou ? r.paradas.length : pendentes) > 1 && <button className="btn" disabled={busy} onClick={ordenar} title="Usa a localização do celular (se liberada) e as coordenadas dos endereços">📍 Ordenar pela mais próxima</button>}
                 {gestor && naoComecou && <button className="btn" disabled={busy} onClick={() => setJanela('editar')}>Editar</button>}
+                {gestor && emCurso && r.paradas.length < 60 && <button className="btn" disabled={busy} onClick={() => setJanela('novaParada')}>+ Adicionar parada</button>}
                 {gestor && !encerrada && <button className="btn danger" disabled={busy} onClick={() => setJanela('cancelar')}>Cancelar rota</button>}
                 {gestor && naoComecou && <button className="btn ghost danger" disabled={busy} onClick={excluir}>Excluir</button>}
               </div>
@@ -95,8 +112,9 @@ export default function RotaDetalhe() {
               <RotaCompleta paradas={r.paradas.filter((p) => p.status === 'PENDENTE')} />
               {r.paradas.map((p) => (
                 <div key={p.id} className="card" style={{ padding: 12, display: 'grid', gap: 4 }} data-testid="parada">
-                  <div className="row between"><strong>{p.seq}. {NOME_TIPO_PARADA[p.tipo]} · {p.nome || 'Sem nome'}</strong><BadgeParada status={p.status} /></div>
-                  {p.endereco && <span className="small">📍 {p.endereco}</span>}
+                  <div className="row between"><strong>{p.seq}. {NOME_TIPO_PARADA[p.tipo]} · {nomeParada(p) || 'Sem nome'}</strong><BadgeParada status={p.status} /></div>
+                  {enderecoParada(p) ? <span className="small">📍 {enderecoParada(p)}</span> : <span className="small" style={{ color: 'var(--danger)' }}>📍 Sem endereço</span>}
+                  {p.observacao && <span className="small muted">📝 {p.observacao}</span>}
                   {temJanela(p.janela) && <span className="small">🕒 {textoJanela(p.janela)}</span>}
                   {previsao.has(p.id) && !encerrada && <span className="small muted">Previsão de chegada: ~{hhmm(previsao.get(p.id)!)}</span>}
                   {previsao.has(p.id) && !encerrada && avisoJanela(previsao.get(p.id)!, p.janela, dia) && <span className="small" style={{ color: 'var(--danger)' }}>⚠ {avisoJanela(previsao.get(p.id)!, p.janela, dia)}</span>}
@@ -107,7 +125,15 @@ export default function RotaDetalhe() {
                   {p.ocorrencia && <div className="small" style={{ color: 'var(--danger)' }}>{p.ocorrencia}</div>}
                   {(p.nfNumero || p.canhotoRecebedor || p.canhotoAssinado != null) && <div className="small muted">{[p.nfNumero && `NF ${p.nfNumero}${p.nfSerie ? `-${p.nfSerie}` : ''}`, p.nfDestinatarioNome, p.nfValorCents != null && brl(p.nfValorCents), p.canhotoRecebedor && `canhoto: ${p.canhotoRecebedor}`, p.canhotoAssinado === true && 'assinado', p.canhotoAssinado === false && 'sem assinatura'].filter(Boolean).join(' · ')}</div>}
                   {p.status !== 'PENDENTE' && <div><button type="button" className="btn sm ghost" onClick={() => setJanela({ fotos: p.id })}>📷 Ver fotos</button></div>}
-                  {r.status === 'EM_ANDAMENTO' && <div className="row"><button className="btn sm primary" onClick={() => setJanela({ parada: p })}>{p.status === 'PENDENTE' ? 'Registrar' : 'Corrigir registro'}</button></div>}
+                  {(r.status === 'EM_ANDAMENTO' || (emCurso && p.status === 'PENDENTE')) && <div className="row" style={{ gap: 6 }}>
+                    {r.status === 'EM_ANDAMENTO' && <button className="btn sm primary" onClick={() => setJanela({ parada: p })}>{p.status === 'PENDENTE' ? 'Registrar' : 'Corrigir registro'}</button>}
+                    {emCurso && p.status === 'PENDENTE' && <button className="btn sm" disabled={busy} onClick={() => setJanela({ editarParada: p })}>✎ Editar parada</button>}
+                    {gestor && emCurso && p.status === 'PENDENTE' && <>
+                      <button className="btn sm" aria-label={`Subir a parada ${p.seq}`} disabled={busy || listaPendIds[0] === p.id} onClick={() => mover(p.id, -1)}>↑</button>
+                      <button className="btn sm" aria-label={`Descer a parada ${p.seq}`} disabled={busy || listaPendIds[listaPendIds.length - 1] === p.id} onClick={() => mover(p.id, 1)}>↓</button>
+                      <button className="btn sm ghost danger" disabled={busy} onClick={() => remover(p)}>Remover</button>
+                    </>}
+                  </div>}
                 </div>
               ))}
               {r.status === 'PAUSADA' && pendentes > 0 && <div className="small muted">Retome a rota para registrar as paradas.</div>}
@@ -122,6 +148,10 @@ export default function RotaDetalhe() {
             {janela === 'cancelar' && <Cancelar onClose={() => setJanela(null)}
               onSalvar={(motivo) => run(() => post<Rota>(`/rotas/rotas/${r.id}/cancelar`, { motivo }), 'Rota cancelada').then((u) => { if (u) atualizar(u); })} />}
             {janela === 'editar' && <FormRota rota={r} onClose={() => setJanela(null)} onDone={(u) => atualizar(u)} />}
+            {janela === 'novaParada' && <FormParada titulo="Adicionar parada" gestor={gestor} onClose={() => setJanela(null)}
+              onSalvar={(corpo) => run(() => post<Rota>(`/rotas/rotas/${r.id}/paradas`, corpo), 'Parada adicionada no fim da rota').then((u) => { if (u) atualizar(u); })} />}
+            {janela && typeof janela === 'object' && 'editarParada' in janela && <FormParada titulo={`Editar parada ${janela.editarParada.seq}`} p={janela.editarParada} gestor={gestor} onClose={() => setJanela(null)}
+              onSalvar={(corpo) => run(() => put<Rota>(`/rotas/rotas/${r.id}/paradas/${janela.editarParada.id}`, corpo), 'Parada atualizada').then((u) => { if (u) atualizar(u); })} />}
             {janela && typeof janela === 'object' && 'fotos' in janela && <VerFotos rotaId={r.id} paradaId={janela.fotos} onClose={() => setJanela(null)} />}
             {janela && typeof janela === 'object' && 'parada' in janela && <RegistrarParada rotaId={r.id} p={janela.parada} onClose={() => setJanela(null)}
               onSalvar={(corpo) => run(() => post(`/rotas/rotas/${r.id}/paradas/${janela.parada.id}/registrar`, corpo), 'Parada registrada').then((u) => { if (u) atualizar(); })} />}
@@ -238,8 +268,8 @@ function RegistrarParada({ rotaId, p, onClose, onSalvar }: { rotaId: string; p: 
 
 /** v1.63.0: abrir a parada no Waze ou no Google Maps (com coordenadas, vai direto ao ponto). */
 function Navegar({ p }: { p: Parada }) {
-  const waze = linkWaze(p);
-  const maps = linkGoogleMaps(p);
+  const waze = linkWaze(pontoParada(p)); // v1.63.1: endereço completo (ou o nome, quando ele é o endereço)
+  const maps = linkGoogleMaps(pontoParada(p));
   if (!waze && !maps) return null;
   return (
     <div className="row" style={{ gap: 6 }}>
@@ -251,7 +281,7 @@ function Navegar({ p }: { p: Parada }) {
 
 /** v1.63.0: rota completa no Google Maps com as paradas pendentes na ordem (sai da posição atual do celular). */
 function RotaCompleta({ paradas }: { paradas: Parada[] }) {
-  const l = linkRotaCompleta(paradas);
+  const l = linkRotaCompleta(paradas.map(pontoParada));
   if (!l) return null;
   return (
     <div className="row" style={{ gap: 8, alignItems: 'center' }}>
@@ -267,4 +297,73 @@ function posicaoAtual(): Promise<Coord | null> {
     if (typeof navigator === 'undefined' || !navigator.geolocation) return ok(null);
     navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), () => ok(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
   });
+}
+
+/**
+ * v1.63.1: editar uma parada pendente com a rota em andamento (gestor ou motorista) ou adicionar uma nova (gestor).
+ * Ao salvar, o servidor refaz a localização no mapa, e os links do Waze/Maps e a previsão de chegada se atualizam.
+ */
+function FormParada({ titulo, p, gestor, onClose, onSalvar }: { titulo: string; p?: Parada; gestor: boolean; onClose: () => void; onSalvar: (corpo: object) => Promise<void> }) {
+  const locais = useApi<Local[]>('/rotas/locais');
+  // nome que é, na verdade, o endereço (parada sem endereço): já abre no campo Endereço
+  const nomeEnd = !!p && !p.endereco.trim() && pareceEndereco(p.nome);
+  const [f, setF] = useState({
+    tipo: p?.tipo ?? 'ENTREGA' as Parada['tipo'], localId: p?.localId ?? '', nome: p ? (nomeEnd ? '' : p.nome) : '', endereco: p ? (nomeEnd ? p.nome : p.endereco) : '',
+    cidade: p?.cidade ?? '', uf: p?.uf ?? '', cep: p?.cep ?? '', observacao: p?.observacao ?? '', cnpj: '',
+  });
+  const [busy, setBusy] = useState(false);
+  const set = (x: Partial<typeof f>) => setF({ ...f, ...x });
+  const local = (locais.data ?? []).find((l) => l.id === f.localId);
+  const cnpjDig = f.cnpj.replace(/\D/g, '');
+  const cnpjRuim = !!cnpjDig && cnpjDig.length !== 14;
+  const cepDig = f.cep.replace(/\D/g, '');
+  const cepRuim = !!cepDig && cepDig.length !== 8;
+  const vazia = !f.localId && !f.nome.trim() && !f.endereco.trim();
+  const trocarLocal = (id: string) => {
+    const l = (locais.data ?? []).find((x) => x.id === id);
+    set(l ? { localId: id, nome: l.nome, endereco: l.endereco, cidade: l.cidade, uf: l.uf, cep: l.cep } : { localId: '' });
+  };
+  const salvar = async () => {
+    setBusy(true);
+    const corpo = {
+      tipo: f.tipo, localId: f.localId || null, nome: f.nome.trim(), endereco: f.endereco.trim(), cidade: f.cidade.trim(), uf: f.uf.trim().toUpperCase().slice(0, 2),
+      cep: f.cep.trim(), observacao: f.observacao.trim(), ...(cnpjDig && !f.localId ? { cnpj: cnpjDig } : {}),
+    };
+    await onSalvar(corpo);
+    setBusy(false);
+  };
+  return (
+    <Modal title={titulo} onClose={onClose}>
+      <div className="stack">
+        <Field label="Tipo">
+          <select value={f.tipo} onChange={(e) => set({ tipo: e.target.value as Parada['tipo'] })}>
+            {Object.entries(NOME_TIPO_PARADA).map(([k, n]) => <option key={k} value={k}>{n}</option>)}
+          </select>
+        </Field>
+        <Field label="Local cadastrado (CNPJ)" hint="Opcional. Escolher um local preenche nome e endereço; você pode corrigir abaixo.">
+          <select value={f.localId} onChange={(e) => trocarLocal(e.target.value)} aria-label="Local da parada">
+            <option value="">Sem local cadastrado</option>
+            {(locais.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.nome}{l.cnpj ? ` · CNPJ ${l.cnpj}` : ''}{l.cidade ? ` · ${l.cidade}` : ''}</option>)}
+          </select>
+        </Field>
+        {!f.localId && <Field label="CNPJ do local (opcional)" hint={cnpjRuim ? 'Informe os 14 dígitos' : 'Liga a parada ao local desse CNPJ (ou cria um), com o horário de recebimento dele'}>
+          <input value={f.cnpj} onChange={(e) => set({ cnpj: e.target.value })} inputMode="numeric" maxLength={18} aria-invalid={cnpjRuim} /></Field>}
+        <Field label="Nome do cliente"><input value={f.nome} onChange={(e) => set({ nome: e.target.value })} maxLength={120} placeholder="Ex.: Mercado Y" /></Field>
+        <Field label="Endereço (rua e número)" hint={local && f.endereco !== local.endereco ? 'Diferente do cadastro do local: vale só para esta parada' : 'É o endereço usado no Waze, no Google Maps e na previsão de chegada'}>
+          <input value={f.endereco} onChange={(e) => set({ endereco: e.target.value })} maxLength={200} placeholder="Ex.: Rua Itapetininga, 144" aria-label="Endereço da parada" />
+        </Field>
+        <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+          <div style={{ flex: '2 1 0', minWidth: 0 }}><Field label="Cidade"><input value={f.cidade} onChange={(e) => set({ cidade: e.target.value })} maxLength={80} /></Field></div>
+          <div style={{ flex: '0 0 64px' }}><Field label="UF"><input value={f.uf} onChange={(e) => set({ uf: e.target.value.toUpperCase() })} maxLength={2} /></Field></div>
+          <div style={{ flex: '1 1 0', minWidth: 0 }}><Field label="CEP" hint={cepRuim ? '8 números' : undefined}><input value={f.cep} onChange={(e) => set({ cep: e.target.value })} inputMode="numeric" maxLength={9} aria-invalid={cepRuim} /></Field></div>
+        </div>
+        <Field label="Observação"><textarea value={f.observacao} onChange={(e) => set({ observacao: e.target.value })} rows={2} maxLength={500} placeholder="Ex.: entrar pela doca 2" /></Field>
+        {!gestor && <div className="small muted">A alteração fica registrada com o seu nome no histórico da rota.</div>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn" onClick={onClose}>Voltar</button>
+          <button type="button" className="btn primary" disabled={busy || vazia || cnpjRuim || cepRuim} onClick={salvar}>Salvar</button>
+        </div>
+      </div>
+    </Modal>
+  );
 }

@@ -10,6 +10,7 @@ import { useApi, Async, Empty, Modal, Field, useAction } from '../ui';
 import { brl, toCents, fromCents } from '../erp/format';
 import { Cabecalho } from '../erp/pagina';
 import { placaFormatada } from '../../../server/rotas/rotasRegras';
+import { pareceEndereco } from '../../../server/rotas/rotasNavegacao';
 import { LinhaRota } from './Painel';
 import { NOME_TIPO_PARADA, hojeIso, intOuNull, nomeVeiculo, type Local, type Motorista, type Parada, type Rota, type Veiculo } from './comum';
 
@@ -55,8 +56,9 @@ export default function Rotas() {
   );
 }
 
-type LinhaParada = { tipo: Parada['tipo']; localId: string; nome: string; endereco: string; quantidade: string; unidade: string; notaFiscal: string };
-const paradaVazia = (tipo: Parada['tipo'] = 'ENTREGA'): LinhaParada => ({ tipo, localId: '', nome: '', endereco: '', quantidade: '', unidade: '', notaFiscal: '' });
+// v1.63.1: cidade, UF, CEP e observação seguem junto (editados em "Editar parada"), para não se perderem ao salvar a rota
+type LinhaParada = { tipo: Parada['tipo']; localId: string; nome: string; endereco: string; quantidade: string; unidade: string; notaFiscal: string; cidade: string; uf: string; cep: string; observacao: string };
+const paradaVazia = (tipo: Parada['tipo'] = 'ENTREGA'): LinhaParada => ({ tipo, localId: '', nome: '', endereco: '', quantidade: '', unidade: '', notaFiscal: '', cidade: '', uf: '', cep: '', observacao: '' });
 
 /** Criar ou editar (antes de iniciar) uma rota. */
 export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose: () => void; onDone: (r: Rota) => void }) {
@@ -69,7 +71,7 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
     frete: rota?.freteCents ? fromCents(rota.freteCents) : '', observacao: rota?.observacao ?? '',
   });
   const [paradas, setParadas] = useState<LinhaParada[]>(() => rota?.paradas.length
-    ? rota.paradas.map((p) => ({ tipo: p.tipo, localId: p.localId ?? '', nome: p.localId ? '' : p.nome, endereco: p.localId ? '' : p.endereco, quantidade: p.quantidade != null ? String(p.quantidade) : '', unidade: p.unidade, notaFiscal: p.notaFiscal }))
+    ? rota.paradas.map((p) => ({ tipo: p.tipo, localId: p.localId ?? '', nome: p.localId ? '' : p.nome, endereco: p.localId ? '' : p.endereco, quantidade: p.quantidade != null ? String(p.quantidade) : '', unidade: p.unidade, notaFiscal: p.notaFiscal, cidade: p.localId ? '' : p.cidade ?? '', uf: p.localId ? '' : p.uf ?? '', cep: p.localId ? '' : p.cep ?? '', observacao: p.observacao ?? '' }))
     : [paradaVazia('COLETA'), paradaVazia('ENTREGA')]);
   const { busy, run } = useAction();
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
@@ -84,7 +86,8 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
     const corpo = {
       data: f.data, horaPrevista: f.horaPrevista, motoristaId: f.motoristaId || null, veiculoId: f.veiculoId || null, contratante: f.contratante.trim(),
       kmPrevisto: intOuNull(f.kmPrevisto), kmLimite: intOuNull(f.kmLimite), freteCents: toCents(f.frete), observacao: f.observacao,
-      paradas: usadas.map((p) => ({ tipo: p.tipo, localId: p.localId || null, nome: p.localId ? '' : p.nome.trim(), endereco: p.localId ? '' : p.endereco.trim(), quantidade: intOuNull(p.quantidade), unidade: p.unidade.trim(), notaFiscal: p.notaFiscal.trim() })),
+      // v1.63.1: nome que é, na verdade, um endereço ("Rua Itapetininga 144") e sem endereço → vai para o campo Endereço
+      paradas: usadas.map((p) => { const nomeEnd = !p.localId && !p.endereco.trim() && pareceEndereco(p.nome); return { tipo: p.tipo, localId: p.localId || null, nome: p.localId || nomeEnd ? '' : p.nome.trim(), endereco: p.localId ? '' : nomeEnd ? p.nome.trim() : p.endereco.trim(), cidade: p.localId ? '' : p.cidade, uf: p.localId ? '' : p.uf, cep: p.localId ? '' : p.cep, observacao: p.observacao, quantidade: intOuNull(p.quantidade), unidade: p.unidade.trim(), notaFiscal: p.notaFiscal.trim() }; }),
     };
     const r = await run(() => (rota ? put<Rota>(`/rotas/rotas/${rota.id}`, corpo) : post<Rota>('/rotas/rotas', corpo)), rota ? 'Rota atualizada' : 'Rota criada');
     if (r) onDone(r);
@@ -134,8 +137,11 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
                 {(locais.data ?? []).map((l) => <option key={l.id} value={l.id}>{l.nome}{l.cidade ? ` · ${l.cidade}` : ''}</option>)}
               </select>
               {!p.localId && <div className="grid g2" style={{ gap: 6 }}>
-                <input value={p.nome} onChange={(e) => mudar(i, { nome: e.target.value })} placeholder="Nome (cliente)" aria-label={`Nome da parada ${i + 1}`} />
-                <input value={p.endereco} onChange={(e) => mudar(i, { endereco: e.target.value })} placeholder="Endereço" aria-label={`Endereço da parada ${i + 1}`} />
+                <label className="small" style={{ display: 'grid', gap: 2 }}>Nome do cliente
+                  <input value={p.nome} onChange={(e) => mudar(i, { nome: e.target.value })} placeholder="Ex.: Mercado Y" aria-label={`Nome da parada ${i + 1}`} /></label>
+                <label className="small" style={{ display: 'grid', gap: 2 }}>Endereço (rua, número, cidade)
+                  <input value={p.endereco} onChange={(e) => mudar(i, { endereco: e.target.value })} placeholder="Ex.: Rua Itapetininga, 144, São Paulo" aria-label={`Endereço da parada ${i + 1}`} /></label>
+                {!p.endereco.trim() && pareceEndereco(p.nome) && <span className="small muted" style={{ gridColumn: '1 / -1' }}>Isso parece um endereço: ao salvar, vai para o campo Endereço.</span>}
               </div>}
               <div className="row" style={{ flexWrap: 'nowrap' }}>
                 <input value={p.quantidade} onChange={(e) => mudar(i, { quantidade: e.target.value })} inputMode="numeric" placeholder="Qtd." aria-label={`Quantidade da parada ${i + 1}`} style={{ flex: '1 1 0', minWidth: 0 }} />
