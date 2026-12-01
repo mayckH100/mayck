@@ -973,6 +973,9 @@ model PlatformSettings {
   legacyAte          DateTime?
   /// v1.52.0: promoção do 1º mês (ex.: Black Friday) e faixa do topo do site. '{}' = desligada.
   promoJson          String   @default("{}")
+  /// v1.62.0: MCK ROTAS como produto próprio (Painel Master): JSON { name, priceCents (por veículo ativo/mês),
+  /// visible, trialDays }. '{}' = padrão do código (MCK ROTAS, R$ 39,90 por veículo, visível, 7 dias de teste).
+  rotasJson          String   @default("{}")
   updatedAt          DateTime @updatedAt
 }
 
@@ -3212,4 +3215,121 @@ model ErpDocumentoEmpresa {
   updatedAt        DateTime @updatedAt
 
   @@index([orgId])
+}
+
+/// v1.62.0 — MCK ROTAS (Fase 1 a 3): veículos, motoristas, locais (origens/destinos), rotas com paradas e documentos do veículo.
+/// Datas de vencimento como "AAAA-MM-DD". Valores em centavos. Km inteiros.
+model FrotaVeiculo {
+  id          String   @id @default(cuid())
+  orgId       String
+  placa       String
+  marca       String   @default("")
+  modelo      String   @default("")
+  ano         Int?
+  tipo        String   @default("CARRO") // CARRO | MOTO | VAN | UTILITARIO | CAMINHAO | OUTRO
+  capacidade  String   @default("")
+  combustivel String   @default("FLEX")  // GASOLINA | ETANOL | FLEX | DIESEL | GNV | ELETRICO | OUTRO
+  hodometro   Int      @default(0)
+  status      String   @default("ATIVO") // ATIVO | MANUTENCAO | INATIVO
+  licenciamentoVence String?
+  seguroVence        String?
+  observacao  String   @default("")
+  createdAt   DateTime @default(now())
+  updatedAt   DateTime @updatedAt
+
+  @@unique([orgId, placa])
+  @@index([orgId])
+}
+
+model FrotaMotorista {
+  id         String   @id @default(cuid())
+  orgId      String
+  nome       String
+  telefone   String   @default("")
+  email      String   @default("")
+  cnhNumero  String   @default("")
+  cnhCategoria String @default("")
+  cnhVence   String?
+  userId     String?  // usuário da equipe ligado (vê só as próprias rotas)
+  veiculoId  String?  // veículo padrão
+  salarioCents Int?   // salário bruto mensal (CLT) para a simulação de descontos
+  dependentes  Int    @default(0)
+  outrosDescontosCents Int @default(0)
+  pagamentoDia     Int?  // dia do salário (ou do saldo, quando há adiantamento)
+  adiantamentoDia  Int?  // dia do adiantamento (vale)
+  adiantamentoPct  Int   @default(0) // % do bruto pago no adiantamento
+  status     String   @default("ATIVO") // ATIVO | INATIVO
+  observacao String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+/// Origem (distribuidor/coleta), destino (estabelecimento/entrega) ou ambos.
+model FrotaLocal {
+  id         String   @id @default(cuid())
+  orgId      String
+  nome       String
+  papel      String   @default("AMBOS") // ORIGEM | DESTINO | AMBOS
+  cnpj       String   @default("")
+  endereco   String   @default("")
+  cidade     String   @default("")
+  uf         String   @default("")
+  cep        String   @default("")
+  contato    String   @default("")
+  telefone   String   @default("")
+  instrucoes String   @default("")
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+
+  @@index([orgId])
+}
+
+model FrotaRota {
+  id           String   @id @default(cuid())
+  orgId        String
+  numero       Int
+  data         String   // AAAA-MM-DD
+  horaPrevista String   @default("")
+  veiculoId    String?
+  motoristaId  String?
+  contratante  String   @default("")
+  status       String   @default("PLANEJADA") // RASCUNHO | PLANEJADA | ATRIBUIDA | EM_ANDAMENTO | PAUSADA | CONCLUIDA | CANCELADA | OCORRENCIA
+  kmPrevisto   Int?
+  kmLimite     Int?
+  hodometroInicial Int?
+  hodometroFinal   Int?
+  freteCents   Int      @default(0)
+  inicioEm     DateTime?
+  fimEm        DateTime?
+  observacao   String   @default("")
+  createdAt    DateTime @default(now())
+  updatedAt    DateTime @updatedAt
+  paradas      FrotaParada[]
+
+  @@unique([orgId, numero])
+  @@index([orgId, data])
+}
+
+model FrotaParada {
+  id          String   @id @default(cuid())
+  rotaId      String
+  rota        FrotaRota @relation(fields: [rotaId], references: [id], onDelete: Cascade)
+  seq         Int
+  tipo        String   // COLETA | ENTREGA | PARADA
+  localId     String?
+  nome        String   @default("")
+  endereco    String   @default("")
+  quantidade  Int?
+  unidade     String   @default("")
+  notaFiscal  String   @default("")
+  status      String   @default("PENDENTE") // PENDENTE | FEITA | PARCIAL | RECUSADA | FECHADO | AVARIA
+  quantidadeFeita Int?
+  recebedor   String   @default("")
+  ocorrencia  String   @default("")
+  feitaEm     DateTime?
+  hodometro   Int?
+
+  @@index([rotaId])
 }
