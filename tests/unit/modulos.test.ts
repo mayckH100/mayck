@@ -12,10 +12,11 @@ describe('Topo mostra o módulo em uso', () => {
     expect(moduloDaRota('/erp').id).toBe('erp');
     expect(moduloDaRota('/inbox/abc').id).toBe('bot');
     expect(moduloDaRota('/').id).toBe('bot');
-    expect(moduloDaRota('/master/clientes/x').id).toBe('master');
+    // v1.62.0: o Painel Master saiu dos módulos (painel central próprio); 'master' guardado de versões antigas vira o padrão.
+    expect(moduloDaRota('/master/clientes/x').id).toBe('bot');
     expect(moduloDaRota('/plano', 'erp')).toEqual({ id: 'erp', comum: true });
     expect(moduloDaRota('/perfil', null)).toEqual({ id: 'bot', comum: true });
-    expect(moduloDaRota('/versoes', 'master').id).toBe('master');
+    expect(moduloDaRota('/versoes', 'master')).toEqual({ id: 'bot', comum: true });
     expect(moduloDaRota('/produtos', 'erp').id).toBe('bot'); // Produtos do MCKBOT não é página comum
   });
 
@@ -41,8 +42,8 @@ describe('Topo mostra o módulo em uso', () => {
   });
 
   it('módulos visíveis respeitam papel, módulo liberado e superadmin', () => {
-    expect(modulosVisiveis(dono).map((m) => m.id)).toEqual(['erp', 'bot', 'msg']);
-    expect(modulosVisiveis({ ...dono, superAdmin: true }).map((m) => m.id)).toEqual(['erp', 'bot', 'msg', 'master']);
+    expect(modulosVisiveis(dono).map((m) => m.id)).toEqual(['erp', 'rotas', 'bot', 'msg']);
+    expect(modulosVisiveis({ ...dono, superAdmin: true }).map((m) => m.id)).toEqual(['erp', 'rotas', 'bot', 'msg']); // v1.62.0: Master fora do seletor
     const a = modulosVisiveis(atendente);
     expect(a.map((m) => m.id)).toEqual(['bot']);
     expect(a[0].items.map((i) => i.to)).toEqual(['/', '/inbox', '/contatos']);

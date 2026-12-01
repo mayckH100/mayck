@@ -18,7 +18,9 @@ describe('Personalizar menu (v1.61.0)', () => {
     expect(ocultoPara({ ocultar: { 'app:bot': ['funcionarios'] } }, 'app:bot', 'gestores')).toBe(false);
   });
   it('não deixa esconder todos os apps de um grupo', () => {
-    expect(erroDoLayout({ ocultar: { 'app:erp': ['funcionarios'], 'app:bot': ['funcionarios'], 'app:msg': ['funcionarios'] } })).toContain('funcionários');
+    expect(erroDoLayout({ ocultar: { 'app:erp': ['funcionarios'], 'app:rotas': ['funcionarios'], 'app:bot': ['funcionarios'], 'app:msg': ['funcionarios'] } })).toContain('funcionários');
+    // v1.62.0: com o MCK ROTAS à mostra, ainda sobra um app
+    expect(erroDoLayout({ ocultar: { 'app:erp': ['funcionarios'], 'app:bot': ['funcionarios'], 'app:msg': ['funcionarios'] } })).toBeNull();
     expect(erroDoLayout({ ocultar: { 'app:erp': ['funcionarios'], 'app:bot': ['funcionarios'] } })).toBeNull();
   });
   it('o menu respeita o layout por grupo', () => {
