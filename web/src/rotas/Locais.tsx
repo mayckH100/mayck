@@ -8,6 +8,7 @@ import { useAuth } from '../auth';
 import { useApi, Async, Empty, Modal, Field, useAction } from '../ui';
 import { Cabecalho } from '../erp/pagina';
 import { NOME_PAPEL_LOCAL, type Local } from './comum';
+import { DIAS_SEMANA, NOME_DIA, textoJanela } from '../../../server/rotas/rotasJanela';
 
 export default function Locais() {
   const { can } = useAuth();
@@ -31,6 +32,7 @@ export default function Locais() {
               <button key={x.id} type="button" className="card" onClick={() => setEditando(x)} style={{ padding: 12, textAlign: 'left', display: 'grid', gap: 4, cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
                 <div className="row between"><strong>{x.nome}</strong><span className="badge">{NOME_PAPEL_LOCAL[x.papel]}</span></div>
                 <div className="small muted">{[x.endereco, x.cidade && `${x.cidade}${x.uf ? `/${x.uf}` : ''}`, x.contato, x.telefone].filter(Boolean).join(' · ') || 'Sem endereço'}</div>
+                {textoJanela(x) && <div className="small">🕒 {textoJanela(x)}</div>}
               </button>
             ))}
             {!vis.length && <div className="small muted">Nenhum local com “{busca}”.</div>}
@@ -46,7 +48,10 @@ function FormLocal({ l, onClose, onDone }: { l: Local | null; onClose: () => voi
   const [f, setF] = useState({
     nome: l?.nome ?? '', papel: l?.papel ?? 'AMBOS', cnpj: l?.cnpj ?? '', endereco: l?.endereco ?? '', cidade: l?.cidade ?? '', uf: l?.uf ?? '',
     cep: l?.cep ?? '', contato: l?.contato ?? '', telefone: l?.telefone ?? '', instrucoes: l?.instrucoes ?? '',
+    recebeInicio: l?.recebeInicio ?? '', recebeFim: l?.recebeFim ?? '', recebeDias: l?.recebeDias ?? '', recebeObs: l?.recebeObs ?? '',
   });
+  const dias = f.recebeDias ? f.recebeDias.split(',') : [];
+  const alternarDia = (d: string) => set({ recebeDias: DIAS_SEMANA.filter((x) => (x === d ? !dias.includes(x) : dias.includes(x))).join(',') });
   const { busy, run } = useAction();
   const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
   async function salvar() {
@@ -71,7 +76,15 @@ function FormLocal({ l, onClose, onDone }: { l: Local | null; onClose: () => voi
           <Field label="Contato"><input value={f.contato} onChange={(e) => set({ contato: e.target.value })} /></Field>
           <Field label="Telefone"><input value={f.telefone} onChange={(e) => set({ telefone: e.target.value })} inputMode="tel" /></Field>
         </div>
-        <Field label="Instruções para o motorista" hint="Ex.: entrega pelos fundos, horário de recebimento"><textarea value={f.instrucoes} onChange={(e) => set({ instrucoes: e.target.value })} rows={2} maxLength={500} /></Field>
+        <div className="grid g2" style={{ gap: 12 }}>
+          <Field label="Recebe a partir de"><input type="time" value={f.recebeInicio} onChange={(e) => set({ recebeInicio: e.target.value })} /></Field>
+          <Field label="Recebe até"><input type="time" value={f.recebeFim} onChange={(e) => set({ recebeFim: e.target.value })} /></Field>
+        </div>
+        <div className="row" style={{ gap: 4 }} aria-label="Dias que recebe">
+          {DIAS_SEMANA.map((d) => <button key={d} type="button" aria-pressed={dias.includes(d)} className={`btn sm ${dias.includes(d) ? 'primary' : ''}`} onClick={() => alternarDia(d)}>{NOME_DIA[d]}</button>)}
+        </div>
+        <Field label="Observação do recebimento"><input value={f.recebeObs} onChange={(e) => set({ recebeObs: e.target.value })} maxLength={200} placeholder="Ex.: só pela doca 2" /></Field>
+        <Field label="Instruções para o motorista" hint="Ex.: entrega pelos fundos"><textarea value={f.instrucoes} onChange={(e) => set({ instrucoes: e.target.value })} rows={2} maxLength={500} /></Field>
         <div className="row between">
           {l ? <button type="button" className="btn danger" disabled={busy} onClick={excluir}>Excluir</button> : <span />}
           <button type="button" className="btn primary" disabled={busy || f.nome.trim().length < 2} onClick={salvar}>Salvar</button>

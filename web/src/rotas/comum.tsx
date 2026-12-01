@@ -19,12 +19,21 @@ export interface MembroEquipe { userId: string; nome: string; email: string; pap
 export interface Local {
   id: string; nome: string; papel: 'ORIGEM' | 'DESTINO' | 'AMBOS'; cnpj: string; endereco: string; cidade: string; uf: string; cep: string;
   contato: string; telefone: string; instrucoes: string;
+  /** v1.63.0 */ lat: number | null; lng: number | null; recebeInicio: string; recebeFim: string; recebeDias: string; recebeObs: string;
 }
 export type StatusParada = 'PENDENTE' | 'FEITA' | 'PARCIAL' | 'RECUSADA' | 'FECHADO' | 'AVARIA';
 export interface Parada {
   id: string; seq: number; tipo: 'COLETA' | 'ENTREGA' | 'PARADA'; localId: string | null; nome: string; endereco: string; quantidade: number | null;
   unidade: string; notaFiscal: string; status: StatusParada; quantidadeFeita: number | null; recebedor: string; ocorrencia: string; feitaEm: string | null; hodometro: number | null;
+  /** v1.63.0: coordenadas, dados da NF e do canhoto (fotos vêm à parte) */
+  lat: number | null; lng: number | null;
+  nfNumero: string; nfSerie: string; nfChave: string; nfEmitenteCnpj: string; nfEmitenteNome: string; nfDestinatarioCnpj: string; nfDestinatarioNome: string;
+  nfValorCents: number | null; nfVolumes: number | null; nfPesoKg: number | null;
+  canhotoRecebedor: string; canhotoDocumento: string; canhotoDataHora: string; canhotoAssinado: boolean | null;
+  /** v1.63.0: janela de recebimento e CNPJ do Local (só na rota aberta) */
+  janela?: JanelaLocal | null; localCnpj?: string;
 }
+export interface JanelaLocal { recebeInicio: string; recebeFim: string; recebeDias: string; recebeObs: string }
 export type StatusRota = keyof typeof NOME_STATUS_ROTA;
 export interface Rota {
   id: string; numero: number; data: string; horaPrevista: string; veiculoId: string | null; motoristaId: string | null; contratante: string;

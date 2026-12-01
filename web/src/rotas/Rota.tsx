@@ -10,10 +10,14 @@ import { useAuth } from '../auth';
 import { useApi, Async, Modal, Field, useAction, fmtDate } from '../ui';
 import { brl } from '../erp/format';
 import { placaFormatada } from '../../../server/rotas/rotasRegras';
+import { linkGoogleMaps, linkRotaCompleta, linkWaze } from '../../../server/rotas/rotasNavegacao';
+import { haversineKm, ordenarMaisProxima, temCoord, type Coord } from '../../../server/rotas/rotasGeo';
+import { DIAS_SEMANA, NOME_DIA, avisoJanela, diaDaSemana, fechaEm, hhmm, minutos, normalizarDias, previsaoChegadas, temJanela, textoJanela } from '../../../server/rotas/rotasJanela';
 import { FormRota } from './Rotas';
+import { NotaFiscal, VerFotos, corpoNf, dadosIniciais, problemasNf, type DadosNf } from './NotaFiscal';
 import { BadgeParada, BadgeRota, NOME_STATUS_PARADA, NOME_TIPO_PARADA, dataBr, intOuNull, km, type Motorista, type Parada, type Rota, type StatusParada, type Veiculo } from './comum';
 
-type Janela = null | 'iniciar' | 'concluir' | 'cancelar' | 'editar' | { parada: Parada };
+type Janela = null | 'iniciar' | 'concluir' | 'cancelar' | 'editar' | { parada: Parada } | { fotos: string };
 
 export default function RotaDetalhe() {
   const { id = '' } = useParams();
@@ -36,8 +40,26 @@ export default function RotaDetalhe() {
         const naoComecou = ['RASCUNHO', 'PLANEJADA', 'ATRIBUIDA'].includes(r.status);
         const encerrada = ['CONCLUIDA', 'CANCELADA', 'OCORRENCIA'].includes(r.status);
         const pendentes = r.paradas.filter((p) => p.status === 'PENDENTE').length;
+        // v1.63.0: previsão de chegada (30 km/h em linha reta + 15 min por parada) só das pendentes, na ordem
+        const listaPend = r.paradas.filter((p) => p.status === 'PENDENTE');
+        const agora = new Date();
+        const saida = ['EM_ANDAMENTO', 'PAUSADA'].includes(r.status) ? agora.getHours() * 60 + agora.getMinutes() : (minutos(r.horaPrevista) ?? agora.getHours() * 60 + agora.getMinutes());
+        const chegadas = previsaoChegadas(listaPend, saida, { distancia: haversineKm });
+        const previsao = new Map(listaPend.map((p, i) => [p.id, chegadas[i]]));
+        const dia = /^\d{4}-\d{2}-\d{2}$/.test(r.data) ? diaDaSemana(r.data) : undefined;
         const pausar = async () => { const u = await run(() => post<Rota>(`/rotas/rotas/${r.id}/pausar`), 'Rota pausada'); if (u) atualizar(u); };
         const retomar = async () => { const u = await run(() => post<Rota>(`/rotas/rotas/${r.id}/iniciar`, {}), 'Rota retomada'); if (u) atualizar(u); };
+        // v1.63.0: ordena as paradas pela mais próxima (a partir do celular ou da primeira parada) e grava a nova ordem
+        const ordenar = async () => {
+          const aqui = await posicaoAtual();
+          const g = await run(() => post<Rota>(`/rotas/rotas/${r.id}/geocodificar`, {}));
+          if (!g) return;
+          const nova = ordenarMaisProxima(g.paradas, aqui, (p) => fechaEm(p.janela)); // empate: vai antes quem fecha antes
+          const sem = g.paradas.filter((p) => !temCoord(p)).length;
+          const msg = `Paradas ordenadas pela mais próxima${aqui ? ' a partir de onde você está' : ''}${sem ? ` · ${sem} sem localização ficaram no fim` : ''}`;
+          const u = await run(() => post<Rota>(`/rotas/rotas/${r.id}/ordem`, { ids: nova.map((p) => p.id) }), msg);
+          if (u) atualizar(u);
+        };
         const excluir = async () => { if (!confirm(`Excluir a rota ${r.numero}?`)) return; if (await run(() => del(`/rotas/rotas/${r.id}`), 'Rota excluída')) nav('/rotas/rotas'); };
         return (
           <>
@@ -60,6 +82,7 @@ export default function RotaDetalhe() {
                 {r.status === 'PAUSADA' && <button className="btn primary" disabled={busy} onClick={retomar}>▶ Retomar</button>}
                 {r.status === 'EM_ANDAMENTO' && <button className="btn" disabled={busy} onClick={pausar}>⏸ Pausar</button>}
                 {(r.status === 'EM_ANDAMENTO' || r.status === 'PAUSADA') && <button className="btn primary" disabled={busy} onClick={() => setJanela('concluir')}>✓ Concluir</button>}
+                {naoComecou && r.paradas.length > 1 && <button className="btn" disabled={busy} onClick={ordenar} title="Usa a localização do celular (se liberada) e as coordenadas dos endereços">📍 Ordenar pela mais próxima</button>}
                 {gestor && naoComecou && <button className="btn" disabled={busy} onClick={() => setJanela('editar')}>Editar</button>}
                 {gestor && !encerrada && <button className="btn danger" disabled={busy} onClick={() => setJanela('cancelar')}>Cancelar rota</button>}
                 {gestor && naoComecou && <button className="btn ghost danger" disabled={busy} onClick={excluir}>Excluir</button>}
@@ -69,14 +92,21 @@ export default function RotaDetalhe() {
             <section className="stack" aria-label="Paradas">
               <h2 style={{ margin: 0 }}>Paradas ({r.paradas.length}){r.paradas.length ? <span className="small muted"> · {r.paradas.length - pendentes} feita(s)</span> : null}</h2>
               {!r.paradas.length && <div className="small muted">Rota sem paradas.</div>}
+              <RotaCompleta paradas={r.paradas.filter((p) => p.status === 'PENDENTE')} />
               {r.paradas.map((p) => (
                 <div key={p.id} className="card" style={{ padding: 12, display: 'grid', gap: 4 }} data-testid="parada">
                   <div className="row between"><strong>{p.seq}. {NOME_TIPO_PARADA[p.tipo]} · {p.nome || 'Sem nome'}</strong><BadgeParada status={p.status} /></div>
-                  {p.endereco && <a className="small" href={`https://www.google.com/maps/search/?api=1&query=${encodeURIComponent(p.endereco)}`} target="_blank" rel="noreferrer">📍 {p.endereco}</a>}
+                  {p.endereco && <span className="small">📍 {p.endereco}</span>}
+                  {temJanela(p.janela) && <span className="small">🕒 {textoJanela(p.janela)}</span>}
+                  {previsao.has(p.id) && !encerrada && <span className="small muted">Previsão de chegada: ~{hhmm(previsao.get(p.id)!)}</span>}
+                  {previsao.has(p.id) && !encerrada && avisoJanela(previsao.get(p.id)!, p.janela, dia) && <span className="small" style={{ color: 'var(--danger)' }}>⚠ {avisoJanela(previsao.get(p.id)!, p.janela, dia)}</span>}
+                  <Navegar p={p} />
                   <div className="small muted">
                     {[p.quantidade != null && `Qtd.: ${p.quantidade}${p.unidade ? ` ${p.unidade}` : ''}`, p.quantidadeFeita != null && p.status !== 'PENDENTE' && `feita: ${p.quantidadeFeita}`, p.notaFiscal && `NF ${p.notaFiscal}`, p.recebedor && `recebeu: ${p.recebedor}`, p.feitaEm && fmtDate(p.feitaEm)].filter(Boolean).join(' · ')}
                   </div>
                   {p.ocorrencia && <div className="small" style={{ color: 'var(--danger)' }}>{p.ocorrencia}</div>}
+                  {(p.nfNumero || p.canhotoRecebedor || p.canhotoAssinado != null) && <div className="small muted">{[p.nfNumero && `NF ${p.nfNumero}${p.nfSerie ? `-${p.nfSerie}` : ''}`, p.nfDestinatarioNome, p.nfValorCents != null && brl(p.nfValorCents), p.canhotoRecebedor && `canhoto: ${p.canhotoRecebedor}`, p.canhotoAssinado === true && 'assinado', p.canhotoAssinado === false && 'sem assinatura'].filter(Boolean).join(' · ')}</div>}
+                  {p.status !== 'PENDENTE' && <div><button type="button" className="btn sm ghost" onClick={() => setJanela({ fotos: p.id })}>📷 Ver fotos</button></div>}
                   {r.status === 'EM_ANDAMENTO' && <div className="row"><button className="btn sm primary" onClick={() => setJanela({ parada: p })}>{p.status === 'PENDENTE' ? 'Registrar' : 'Corrigir registro'}</button></div>}
                 </div>
               ))}
@@ -92,7 +122,8 @@ export default function RotaDetalhe() {
             {janela === 'cancelar' && <Cancelar onClose={() => setJanela(null)}
               onSalvar={(motivo) => run(() => post<Rota>(`/rotas/rotas/${r.id}/cancelar`, { motivo }), 'Rota cancelada').then((u) => { if (u) atualizar(u); })} />}
             {janela === 'editar' && <FormRota rota={r} onClose={() => setJanela(null)} onDone={(u) => atualizar(u)} />}
-            {janela && typeof janela === 'object' && <RegistrarParada p={janela.parada} onClose={() => setJanela(null)}
+            {janela && typeof janela === 'object' && 'fotos' in janela && <VerFotos rotaId={r.id} paradaId={janela.fotos} onClose={() => setJanela(null)} />}
+            {janela && typeof janela === 'object' && 'parada' in janela && <RegistrarParada rotaId={r.id} p={janela.parada} onClose={() => setJanela(null)}
               onSalvar={(corpo) => run(() => post(`/rotas/rotas/${r.id}/paradas/${janela.parada.id}/registrar`, corpo), 'Parada registrada').then((u) => { if (u) atualizar(); })} />}
           </>
         );
@@ -145,12 +176,27 @@ function Cancelar({ onClose, onSalvar }: { onClose: () => void; onSalvar: (motiv
 
 const OPCOES: StatusParada[] = ['FEITA', 'PARCIAL', 'RECUSADA', 'FECHADO', 'AVARIA'];
 
-function RegistrarParada({ p, onClose, onSalvar }: { p: Parada; onClose: () => void; onSalvar: (corpo: object) => Promise<void> }) {
+function RegistrarParada({ rotaId, p, onClose, onSalvar }: { rotaId: string; p: Parada; onClose: () => void; onSalvar: (corpo: object) => Promise<void> }) {
+  // v1.63.0: NF e canhoto (foto lida por IA, campos editáveis)
+  const [nfIni] = useState<DadosNf>(() => dadosIniciais(p));
+  const [nf, setNf] = useState<DadosNf>(nfIni);
+  const nfRuim = problemasNf(nf).length > 0;
   const [status, setStatus] = useState<StatusParada>(p.status === 'PENDENTE' ? 'FEITA' : p.status);
   const [qtd, setQtd] = useState(p.quantidadeFeita != null ? String(p.quantidadeFeita) : '');
   const [recebedor, setRecebedor] = useState(p.recebedor);
   const [ocorrencia, setOcorrencia] = useState(p.ocorrencia);
   const [busy, setBusy] = useState(false);
+  // v1.63.0: horário de recebimento do CNPJ (fica gravado no Local e aparece nas próximas rotas)
+  const [ini, setIni] = useState(p.janela?.recebeInicio ?? '');
+  const [fim, setFim] = useState(p.janela?.recebeFim ?? '');
+  const [dias, setDias] = useState<string[]>(p.janela?.recebeDias ? p.janela.recebeDias.split(',') : []);
+  const [obsJ, setObsJ] = useState(p.janela?.recebeObs ?? '');
+  const [cnpj, setCnpj] = useState('');
+  const horaRuim = (h: string) => !!h && minutos(h) == null;
+  const janela = { recebeInicio: ini.trim(), recebeFim: fim.trim(), recebeDias: normalizarDias(dias.join(',')), recebeObs: obsJ.trim() };
+  const mudouJanela = JSON.stringify(janela) !== JSON.stringify({ recebeInicio: p.janela?.recebeInicio ?? '', recebeFim: p.janela?.recebeFim ?? '', recebeDias: p.janela?.recebeDias ?? '', recebeObs: p.janela?.recebeObs ?? '' });
+  const cnpjDig = cnpj.replace(/\D/g, '');
+  const cnpjRuim = !!cnpjDig && cnpjDig.length !== 14;
   const q = intOuNull(qtd);
   const parcialRuim = status === 'PARCIAL' && (q == null || (p.quantidade != null && q >= p.quantidade));
   const faltaOcorrencia = status !== 'FEITA' && !ocorrencia.trim();
@@ -165,12 +211,60 @@ function RegistrarParada({ p, onClose, onSalvar }: { p: Parada; onClose: () => v
         </Field>}
         <Field label="Quem recebeu / entregou"><input value={recebedor} onChange={(e) => setRecebedor(e.target.value)} maxLength={120} /></Field>
         <Field label={status === 'FEITA' ? 'Observação (opcional)' : 'O que aconteceu'}><textarea value={ocorrencia} onChange={(e) => setOcorrencia(e.target.value)} rows={2} maxLength={500} /></Field>
+        <NotaFiscal rotaId={rotaId} p={p} d={nf} setD={setNf} />
+        <details open={!temJanela(p.janela)}>
+          <summary className="small">🕒 Horário de recebimento {p.localCnpj ? `do CNPJ ${p.localCnpj}` : 'deste local'}{temJanela(p.janela) ? ` · ${textoJanela(p.janela)}` : ' (opcional)'}</summary>
+          <div className="stack" style={{ marginTop: 8 }}>
+            {!p.localCnpj && <Field label="CNPJ do local (opcional)" hint={cnpjRuim ? 'Informe os 14 dígitos' : 'Com o CNPJ, o horário vale para todas as rotas que passam nesse cliente'}><input value={cnpj} onChange={(e) => setCnpj(e.target.value)} inputMode="numeric" maxLength={18} aria-invalid={cnpjRuim} /></Field>}
+            <div className="row" style={{ gap: 8 }}>
+              <Field label="Recebe a partir de" hint={horaRuim(ini) ? 'Use HH:MM' : undefined}><input type="time" value={ini} onChange={(e) => setIni(e.target.value)} /></Field>
+              <Field label="Até" hint={horaRuim(fim) ? 'Use HH:MM' : undefined}><input type="time" value={fim} onChange={(e) => setFim(e.target.value)} /></Field>
+            </div>
+            <div className="row" style={{ gap: 4 }} aria-label="Dias que recebe">
+              {DIAS_SEMANA.map((d) => <button key={d} type="button" aria-pressed={dias.includes(d)} className={`btn sm ${dias.includes(d) ? 'primary' : ''}`} onClick={() => setDias((x) => (x.includes(d) ? x.filter((y) => y !== d) : [...x, d]))}>{NOME_DIA[d]}</button>)}
+            </div>
+            <Field label="Observação do recebimento"><input value={obsJ} onChange={(e) => setObsJ(e.target.value)} maxLength={200} placeholder="Ex.: só pela doca 2, almoço 12h–13h" /></Field>
+          </div>
+        </details>
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn" onClick={onClose}>Voltar</button>
-          <button type="button" className="btn primary" disabled={busy || parcialRuim || faltaOcorrencia}
-            onClick={async () => { setBusy(true); await onSalvar({ status, quantidadeFeita: q, recebedor: recebedor.trim(), ocorrencia: ocorrencia.trim() }); setBusy(false); }}>Salvar</button>
+          <button type="button" className="btn primary" disabled={busy || parcialRuim || faltaOcorrencia || cnpjRuim || nfRuim || horaRuim(ini) || horaRuim(fim)}
+            onClick={async () => { setBusy(true); await onSalvar({ status, quantidadeFeita: q, recebedor: recebedor.trim(), ocorrencia: ocorrencia.trim(), ...(mudouJanela ? { janela } : {}), ...(cnpjDig ? { cnpj: cnpjDig } : {}), ...corpoNf(nf, nfIni) }); setBusy(false); }}>Salvar</button>
         </div>
       </div>
     </Modal>
   );
+}
+
+/** v1.63.0: abrir a parada no Waze ou no Google Maps (com coordenadas, vai direto ao ponto). */
+function Navegar({ p }: { p: Parada }) {
+  const waze = linkWaze(p);
+  const maps = linkGoogleMaps(p);
+  if (!waze && !maps) return null;
+  return (
+    <div className="row" style={{ gap: 6 }}>
+      {waze && <a className="btn sm" href={waze} target="_blank" rel="noreferrer">Waze</a>}
+      {maps && <a className="btn sm" href={maps} target="_blank" rel="noreferrer">Google Maps</a>}
+    </div>
+  );
+}
+
+/** v1.63.0: rota completa no Google Maps com as paradas pendentes na ordem (sai da posição atual do celular). */
+function RotaCompleta({ paradas }: { paradas: Parada[] }) {
+  const l = linkRotaCompleta(paradas);
+  if (!l) return null;
+  return (
+    <div className="row" style={{ gap: 8, alignItems: 'center' }}>
+      <a className="btn sm primary" href={l.url} target="_blank" rel="noreferrer">🗺 Rota completa no Google Maps</a>
+      {l.restantes > 0 && <span className="small muted">Mostra as {l.incluidas} próximas paradas; as outras {l.restantes} entram depois que estas forem feitas.</span>}
+    </div>
+  );
+}
+
+/** v1.63.0: posição do celular (se o motorista liberar); sem permissão ou sem GPS, null (ordena a partir da primeira parada). */
+function posicaoAtual(): Promise<Coord | null> {
+  return new Promise((ok) => {
+    if (typeof navigator === 'undefined' || !navigator.geolocation) return ok(null);
+    navigator.geolocation.getCurrentPosition((p) => ok({ lat: p.coords.latitude, lng: p.coords.longitude }), () => ok(null), { enableHighAccuracy: false, timeout: 8000, maximumAge: 120000 });
+  });
 }
