@@ -145,19 +145,52 @@ export function backoffDelay(attempt: number): number {
   return Math.min(MAX_DELAY_MS, 2000 * 2 ** Math.max(0, attempt - 1));
 }
 
+/**
+ * Versão do WhatsApp Web anunciada na conexão. O WhatsApp recusa versões antigas com 405 "Connection Failure"
+ * ANTES de mostrar o QR (a tela fica parada em "Conectando ao WhatsApp…"). A versão embutida no Baileys 7.0.0-rc14
+ * (2.3000.1043857760) passou a ser recusada; por isso nunca caímos nela: usamos a maior entre a buscada no GitHub do
+ * Baileys, WA_WEB_VERSION (ex.: "2.3000.1056491763") e este piso conhecido como aceito (conferido em 01/12/2026).
+ */
+export const WA_VERSION_FALLBACK: WAVersion = [2, 3000, 1056491763];
+
+/** "2.3000.123" → [2, 3000, 123]; inválido → null. Puro. */
+export function parseWaVersion(v: string | null | undefined): WAVersion | null {
+  const m = /^\s*(\d+)[.,](\d+)[.,](\d+)\s*$/.exec(v ?? '');
+  return m ? [Number(m[1]), Number(m[2]), Number(m[3])] : null;
+}
+
+/** Maior versão entre as candidatas (ignora nulas). Puro. */
+export function pickWaVersion(...cands: (WAVersion | null | undefined)[]): WAVersion {
+  let best: WAVersion = WA_VERSION_FALLBACK;
+  for (const c of cands) {
+    if (!c) continue;
+    for (let i = 0; i < 3; i++) {
+      if (c[i] > best[i]) { best = c; break; }
+      if (c[i] < best[i]) break;
+    }
+  }
+  return best;
+}
+
 let cachedVersion: WAVersion | null = null;
-async function waVersion(): Promise<WAVersion | undefined> {
+/** Esquece a versão guardada (após 405: a próxima conexão busca de novo). */
+export function forgetWaVersion() { cachedVersion = null; }
+async function waVersion(): Promise<WAVersion> {
   if (cachedVersion) return cachedVersion;
+  let fetched: WAVersion | null = null;
   try {
     const r = await Promise.race([
       fetchLatestBaileysVersion(),
       new Promise<never>((_, rej) => setTimeout(() => rej(new Error('timeout')), 8000)),
     ]);
-    cachedVersion = r.version;
-    return r.version;
-  } catch {
-    return undefined; // usa a versão padrão embutida no Baileys
+    fetched = r.version;
+  } catch (e) {
+    console.warn(`[whatsapp-qr] não consegui buscar a versão do WhatsApp Web (${(e as Error).message}); usando a versão de reserva`);
   }
+  const v = pickWaVersion(fetched, parseWaVersion(process.env.WA_WEB_VERSION));
+  if (fetched) cachedVersion = v;
+  if (!isTest()) console.log(`[whatsapp-qr] versão do WhatsApp Web: ${v.join('.')}`);
+  return v;
 }
 
 /**
@@ -330,7 +363,7 @@ class QrSessionManager {
       const version = await waVersion();
       const groupCache = new TtlCache(GROUP_META_TTL_MS, 500);
       sock = makeWASocket({
-        ...(version ? { version } : {}),
+        version,
         auth: { creds: state.creds, keys: makeCacheableSignalKeyStore(state.keys, silentLogger) },
         logger: logger as never,
         // O WhatsApp valida o nome do aparelho no pareamento por código ("Chrome (Ubuntu)");
@@ -457,6 +490,11 @@ class QrSessionManager {
         await releaseLease(s.channelId);
         return;
       }
+      if (code === 405) {
+        // Versão do WhatsApp Web recusada: busca de novo na próxima tentativa e deixa registrado no log.
+        forgetWaVersion();
+        console.error(`[whatsapp-qr] canal ${s.channelId}: o WhatsApp recusou a conexão (405 Connection Failure) — versão do WhatsApp Web desatualizada?`);
+      }
       if (code === DisconnectReason.restartRequired) {
         await this.connect(s); // normal logo após escanear o QR
         return;
@@ -554,6 +592,7 @@ class QrSessionManager {
     s.attempts++;
     s.lastError = reason;
     const delay = backoffDelay(s.attempts);
+    if (!isTest()) console.warn(`[whatsapp-qr] canal ${s.channelId}: ${reason} (tentativa ${s.attempts}; próxima em ${Math.round(delay / 1000)} s)`);
     s.status = s.attempts >= 5 ? 'ERROR' : 'CONNECTING';
     this.persist(s.channelId, { status: s.status, lastError: `${reason}. Nova tentativa em ${Math.round(delay / 1000)} s.` });
     this.clearTimer(s);
