@@ -2,10 +2,23 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.1.1';
+export const APP_VERSION = '2.2.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.2.0',
+    data: '2026-12-01',
+    titulo: 'Pagamento parcial e comprovantes por parcela',
+    itens: [
+      'Nova conta: preencha só o valor da parcela e o nº de parcelas. O total aparece na hora (ex.: 10x de R$ 100,00 = Total R$ 1.000,00). Quer digitar o total? Toque em “Prefiro informar o valor total”.',
+      'Cada parcela agora tem 3 botões: Pagar, Pago parcial e Comprovantes.',
+      'Pago parcial: lance o 1º pagamento com o comprovante, depois o 2º, quantos precisar. A barra mostra quanto já foi pago (ex.: R$ 500 de R$ 1.500).',
+      'Quando a soma dos pagamentos chega ao valor da parcela, ela dá baixa sozinha como Paga. Com todas pagas, a conta fica Quitada.',
+      'Comprovantes: veja todos os pagamentos da parcela, abra o comprovante em tela cheia, baixe ou compartilhe, e exclua um pagamento lançado errado.',
+      'Início, alertas e previsões contam só o que falta pagar das parcelas parciais. Suas baixas antigas foram mantidas, com os comprovantes.',
+    ],
+  },
   {
     versao: '2.1.1',
     data: '2026-12-01',

@@ -1,5 +1,6 @@
 import { addMonthsClamped, monthKey, parseISO } from './dates';
 import type { Income, IncomeReceipt, Installment } from './db';
+import { remainingCents } from './payments';
 
 export interface IncomeOccurrence {
   income: Income;
@@ -30,6 +31,8 @@ export interface MonthSummary {
   month: string; // AAAA-MM
   receber: number;
   pagar: number;
+  /** Quanto ainda falta pagar das parcelas do mês (parciais contam só o restante). */
+  emAberto: number;
   saldo: number;
   /** saldo acumulado desde o primeiro mês da janela */
   acumulado: number;
@@ -47,19 +50,22 @@ export function monthlySummary(
   const to = `${months[months.length - 1]}-31`;
   const receber: Record<string, number> = {};
   const pagar: Record<string, number> = {};
+  const aberto: Record<string, number> = {};
   for (const inc of incomes)
     for (const o of incomeOccurrences(inc, from, to, receipts))
       receber[monthKey(o.date)] = (receber[monthKey(o.date)] ?? 0) + inc.amountCents;
   for (const it of installments) {
     const k = monthKey(it.dueDate);
-    if (months.includes(k)) pagar[k] = (pagar[k] ?? 0) + it.amountCents;
+    if (!months.includes(k)) continue;
+    pagar[k] = (pagar[k] ?? 0) + it.amountCents;
+    aberto[k] = (aberto[k] ?? 0) + remainingCents(it);
   }
   let acc = 0;
   return months.map((m) => {
     const r = receber[m] ?? 0;
     const p = pagar[m] ?? 0;
     acc += r - p;
-    return { month: m, receber: r, pagar: p, saldo: r - p, acumulado: acc };
+    return { month: m, receber: r, pagar: p, emAberto: aberto[m] ?? 0, saldo: r - p, acumulado: acc };
   });
 }
 

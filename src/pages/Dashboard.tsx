@@ -4,6 +4,7 @@ import { db } from '../lib/db';
 import { formatBRL } from '../lib/money';
 import { addDays, formatBR, monthLabel, todayISO } from '../lib/dates';
 import { monthlySummary, nextMonths } from '../lib/projection';
+import { remainingCents } from '../lib/payments';
 import { upcomingIncomes } from '../lib/incomeSchedule';
 import { IncomeForm } from './Incomes';
 import { Chevron } from '../components/ListRow';
@@ -29,11 +30,10 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
   const months = nextMonths(today, 6);
   const summary = monthlySummary(months, incomes, receipts, installments);
   const cur = summary[0];
-  const openThisMonth = installments
-    .filter((i) => i.paid === 0 && i.dueDate.startsWith(months[0]))
-    .reduce((s, i) => s + i.amountCents, 0);
+  // Parcelas parciais contam só o que falta pagar.
+  const openThisMonth = cur.emAberto;
   const overdue = installments.filter((i) => i.paid === 0 && i.dueDate < today);
-  const overdueTotal = overdue.reduce((s, i) => s + i.amountCents, 0);
+  const overdueTotal = overdue.reduce((s, i) => s + remainingCents(i), 0);
   const upcoming = installments
     .filter((i) => i.paid === 0 && i.dueDate <= addDays(today, 30))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))

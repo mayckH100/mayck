@@ -7,7 +7,7 @@ import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
 import { Chevron } from '../components/ListRow';
 import { EditBill } from './NewBill';
-import { undoPayment } from '../lib/receipts';
+import { billStatus, billTotals, installmentStatus, planLabel } from '../lib/payments';
 
 type Filter = 'aberto' | 'pagas' | 'todas';
 
@@ -23,7 +23,7 @@ export function Bills() {
   const byBill = (b: Bill) => installments.filter((i) => i.billId === b.id);
   const visible = bills.filter((b) => {
     const its = byBill(b);
-    const allPaid = its.length > 0 && its.every((i) => i.paid);
+    const allPaid = billStatus(its) === 'quitada';
     return filter === 'todas' || (filter === 'pagas' ? allPaid : !allPaid);
   });
 
@@ -46,36 +46,38 @@ export function Bills() {
       {visible.length === 0 && <Empty>Nenhuma conta aqui. Toque em “+ Nova” para cadastrar.</Empty>}
       {visible.map((b) => {
         const its = byBill(b);
-        const paid = its.filter((i) => i.paid);
-        const remaining = its.filter((i) => !i.paid).reduce((s, i) => s + i.amountCents, 0);
+        const paid = its.filter((i) => installmentStatus(i) === 'paga');
+        const partial = its.filter((i) => installmentStatus(i) === 'parcial').length;
+        const st = billStatus(its);
+        const { total, pago, restante: remaining } = billTotals(its);
         const isOpen = open === b.id;
         return (
           <article className="card bill" key={b.id}>
             <button className="bill-head" onClick={() => setEditing(b.id!)} aria-label={`Editar ${b.description}`}>
               <span className="bill-head-main">
-                <strong>{b.description}</strong>
-                <span className="item-sub">{its.length > 1 ? `${paid.length}/${its.length} parcelas pagas` : paid.length ? 'Paga' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}</span>
+                <strong>{b.description} {st === 'quitada' && <span className="pill pill-paga">Quitada</span>}</strong>
+                <span className="bill-plan">{planLabel(its)}</span>
+                <span className="item-sub">{st === 'quitada' ? (its.length > 1 ? `${its.length}/${its.length} parcelas pagas` : 'Paga') : its.length > 1 ? `${paid.length}/${its.length} parcelas pagas${partial ? ` · ${partial} parcial` : ''}` : partial ? 'Parcial' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}</span>
               </span>
               <span className="bill-amounts">
-                <span>{formatBRL(b.totalCents)}</span>
+                <span>{formatBRL(total)}</span>
                 {remaining > 0 && <small>falta {formatBRL(remaining)}</small>}
               </span>
               <Chevron />
             </button>
-            <div className="progress"><div style={{ width: `${its.length ? (paid.length / its.length) * 100 : 0}%` }} /></div>
+            <div className="progress"><div style={{ width: `${total ? (pago / total) * 100 : 0}%` }} /></div>
             <button className="bill-toggle" onClick={() => setOpen(isOpen ? null : b.id!)} aria-expanded={isOpen}>
               <span>{isOpen ? 'Ocultar parcelas' : its.length > 1 ? `Ver ${its.length} parcelas e pagar` : 'Ver parcela e pagar'}</span>
               <span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
             </button>
             {isOpen && (
               <>
+                <div className="bill-detail">
+                  <div><span>Total</span><strong>{planLabel(its)}</strong></div>
+                  <div className="row between"><span>Pago <strong className="pos">{formatBRL(pago)}</strong></span><span>Falta <strong className={remaining ? 'neg' : 'pos'}>{formatBRL(remaining)}</strong></span></div>
+                </div>
                 <ul className="list">
-                  {its.map((it) => (
-                    <InstallmentRow key={it.id} it={it} showDescription={false}
-                      extra={it.paid === 1 && (
-                        <button className="link small" onClick={() => confirm('Desfazer o pagamento? O comprovante será apagado.') && undoPayment(it.id!)}>desfazer baixa</button>
-                      )} />
-                  ))}
+                  {its.map((it) => <InstallmentRow key={it.id} it={it} showDescription={false} />)}
                 </ul>
                 {b.boletoLine && <p className="mono small">Linha: {b.boletoLine}</p>}
               </>

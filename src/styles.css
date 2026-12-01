@@ -328,3 +328,43 @@ details summary { cursor: pointer; margin: .4rem 0; }
 .tappable .item-title { white-space: nowrap; }
 .tappable .item-amount { font-size: .95rem; }
 .overlay.center .modal { text-align: left; }
+
+/* 2.2.0 — pagamentos por parcela: Pagar / Pago parcial / Comprovantes */
+.item.inst { flex-direction: column; align-items: stretch; gap: .55rem; }
+.bill .list { padding: 0 1rem; margin: 0; }
+.inst-top { display: flex; justify-content: space-between; gap: .7rem; }
+.pill { display: inline-block; font-size: .72rem; font-weight: 700; border-radius: 999px; padding: .2rem .6rem; white-space: nowrap; vertical-align: middle; }
+.pill-aberta { background: #eef3ef; color: var(--muted); }
+.pill-parcial { background: #fdf3cf; color: #7a5a00; }
+.pill-paga { background: #e7f6ec; color: #14532d; }
+.inst-progress { display: flex; flex-direction: column; gap: .3rem; }
+.inst-progress .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.inst-progress .bar div { height: 100%; background: var(--gold); }
+.inst-actions { display: grid; grid-template-columns: 1fr 1fr 1.25fr; gap: .4rem; }
+.inst-actions .btn { min-height: 46px; padding: .5rem .35rem; font-size: .88rem; border-radius: 12px; line-height: 1.1; }
+.bill-plan { font-size: .85rem; color: var(--green-2); font-weight: 600; }
+.bill-detail { margin: 0 1rem; padding: .7rem; background: #f2f6f3; border-radius: 12px; display: flex; flex-direction: column; gap: .35rem; font-size: .9rem; }
+.bill-detail > div:first-child { display: flex; justify-content: space-between; gap: .5rem; }
+.hint-box { background: #fdf8e6; border: 1px solid #f3e3a6; color: #6b5200; padding: .6rem .7rem; border-radius: 10px; font-size: .85rem; }
+.pay-totals { display: grid; grid-template-columns: 1fr 1fr; gap: .5rem; margin-bottom: .6rem; }
+.pay-totals div { background: #f7faf7; border: 1px solid var(--line); border-radius: 12px; padding: .6rem; display: flex; flex-direction: column; }
+.pay-totals span { font-size: .78rem; color: var(--muted); }
+.pay-totals strong { font-size: 1.1rem; }
+.pay-list { padding: 0; }
+.pay-item { display: flex; gap: .7rem; align-items: center; padding: .6rem 0; border-bottom: 1px solid var(--line); }
+.pay-item:last-child { border-bottom: 0; }
+.thumb { width: 64px; height: 64px; flex: none; border-radius: 10px; border: 1px solid var(--line); background: #f2f6f3; overflow: hidden; padding: 0; display: flex; align-items: center; justify-content: center; cursor: pointer; font-size: 1.4rem; }
+.thumb img { width: 100%; height: 100%; object-fit: cover; }
+.thumb span { display: flex; flex-direction: column; align-items: center; }
+.thumb small { font-size: .62rem; font-weight: 700; }
+.thumb.empty { font-size: .65rem; color: var(--muted); text-align: center; cursor: default; }
+.pay-links { display: flex; gap: .8rem; flex-wrap: wrap; margin-top: .2rem; }
+.overlay.full { align-items: stretch; }
+.overlay.full .modal { max-width: none; max-height: none; height: 100%; border-radius: 0; }
+.overlay.full .modal-body { flex: 1; display: flex; flex-direction: column; justify-content: center; }
+.overlay.full .receipt-img { max-height: 100%; object-fit: contain; }
+.receipt-pdf { width: 100%; flex: 1; min-height: 60vh; border: 1px solid var(--line); border-radius: 10px; }
+.total-line { margin: .2rem 0 .8rem; padding: .7rem .8rem; border-radius: 12px; background: #e7f6ec; color: #14532d; font-size: 1.05rem; }
+.total-line small { display: block; color: var(--muted); font-size: .8rem; }
+.link-discreet { background: none; border: 0; padding: 0; color: var(--muted); font-size: .8rem; text-decoration: underline; cursor: pointer; margin: -.3rem 0 .7rem; }
+a.btn:not(.primary):not(.danger-solid) { color: var(--text); }

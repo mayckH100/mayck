@@ -4,7 +4,8 @@ import { todayISO } from './lib/dates';
 import { formatBRL } from './lib/money';
 import { pendingInstallments } from './lib/pending';
 import { ActionsContext, type Actions } from './components/actions';
-import { PayDialog, ReceiptViewer } from './components/Receipt';
+import { PayDialog, PaymentsDialog, ReceiptViewer } from './components/Receipt';
+import { remainingCents } from './lib/payments';
 import { Modal } from './components/ui';
 import { statusText } from './components/InstallmentRow';
 import { Dashboard } from './pages/Dashboard';
@@ -35,7 +36,8 @@ const SNOOZE_MS = 2 * 60 * 60 * 1000; // "Lembrar depois" = 2 horas
 export default function App() {
   const { me, offline } = useSession();
   const [tab, setTab] = useState<Tab>('inicio');
-  const [paying, setPaying] = useState<Installment | null>(null);
+  const [paying, setPaying] = useState<{ it: Installment; mode: 'total' | 'parcial' } | null>(null);
+  const [listing, setListing] = useState<Installment | null>(null);
   const [viewing, setViewing] = useState<number | null>(null);
   const [creating, setCreating] = useState<{ boleto: boolean } | null>(null);
   const [pending, setPending] = useState<Installment[] | null>(null);
@@ -68,7 +70,9 @@ export default function App() {
   }, [checkPending]);
 
   const actions: Actions = {
-    pay: (i) => setPaying(i),
+    pay: (i) => setPaying({ it: i, mode: 'total' }),
+    payPartial: (i) => setPaying({ it: i, mode: 'parcial' }),
+    viewPayments: (i) => setListing(i),
     viewReceipt: (id) => setViewing(id),
     newBill: (withBoleto = false) => setCreating({ boleto: withBoleto }),
   };
@@ -124,7 +128,7 @@ export default function App() {
         </nav>
       </div>
 
-      {pending && !paying && !creating && (
+      {pending && !paying && !creating && !listing && (
         <Modal title="Contas pedindo atenção" onClose={remindLater}
           footer={<button className="btn ghost block" onClick={remindLater}>Lembrar depois</button>}>
           <p className="muted">Vencidas e que vencem até 3 dias:</p>
@@ -133,9 +137,9 @@ export default function App() {
               <li key={it.id} className={`item st-${it.dueDate < today ? 'vencida' : it.dueDate === today ? 'hoje' : 'breve'}`}>
                 <div className="item-main">
                   <span className="item-title">{it.description}{it.total > 1 && <small> · {it.number}/{it.total}</small>}</span>
-                  <span className="item-sub">{formatBRL(it.amountCents)} · {statusText(it.dueDate, today)}</span>
+                  <span className="item-sub">{remainingCents(it) < it.amountCents ? `falta ${formatBRL(remainingCents(it))} de ${formatBRL(it.amountCents)}` : formatBRL(it.amountCents)} · {statusText(it.dueDate, today)}</span>
                 </div>
-                <button className="btn tiny primary" onClick={() => setPaying(it)}>Pagar agora <small>(anexar comprovante)</small></button>
+                <button className="btn tiny primary" onClick={() => setPaying({ it, mode: 'total' })}>Pagar agora <small>(anexar comprovante)</small></button>
               </li>
             ))}
           </ul>
@@ -155,7 +159,8 @@ export default function App() {
         </Modal>
       )}
 
-      {paying && <PayDialog installment={paying} onClose={() => { setPaying(null); if (pending) checkPending(true); }} />}
+      {paying && <PayDialog key={`${paying.it.id}-${paying.mode}`} installment={paying.it} mode={paying.mode} onClose={() => { setPaying(null); if (pending) checkPending(true); }} />}
+      {listing && <PaymentsDialog installment={listing} onClose={() => setListing(null)} onViewReceipt={(id) => setViewing(id)} />}
       {viewing != null && <ReceiptViewer receiptId={viewing} onClose={() => setViewing(null)} />}
       {creating && <NewBill startWithBoleto={creating.boleto} onClose={() => setCreating(null)} />}
     </ActionsContext.Provider>

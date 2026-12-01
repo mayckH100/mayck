@@ -1,8 +1,9 @@
-import type { ReactNode } from 'react';
-import type { Installment } from '../lib/db';
+import { useLiveQuery } from 'dexie-react-hooks';
+import { db, type Installment } from '../lib/db';
 import { formatBRL } from '../lib/money';
 import { formatBR, todayISO, diffDays } from '../lib/dates';
 import { dueStatus } from '../lib/pending';
+import { installmentStatus, paidCentsOf, remainingCents } from '../lib/payments';
 import { useActions } from './actions';
 
 export function statusText(dueDate: string, today: string) {
@@ -13,27 +14,47 @@ export function statusText(dueDate: string, today: string) {
   return d === 1 ? 'vence amanhã' : `vence em ${d} dias`;
 }
 
-export function InstallmentRow({ it, showDescription = true, extra }: { it: Installment; showDescription?: boolean; extra?: ReactNode }) {
-  const { pay, viewReceipt } = useActions();
+const STATUS_LABEL = { aberta: 'Em aberto', parcial: 'Parcial', paga: 'Paga' } as const;
+
+/** Parcela com status (Em aberto / Parcial / Paga) e sempre os 3 botões: Pagar, Pago parcial e Comprovantes (N). */
+export function InstallmentRow({ it, showDescription = true }: { it: Installment; showDescription?: boolean }) {
+  const { pay, payPartial, viewPayments } = useActions();
+  const count = useLiveQuery(() => db.payments.where('installmentId').equals(it.id!).count(), [it.id, it.paidCents, it.paid]) ?? 0;
   const today = todayISO();
-  const st = it.paid ? 'paga' : dueStatus(it.dueDate, today);
+  const status = installmentStatus(it);
+  const st = status === 'paga' ? 'paga' : dueStatus(it.dueDate, today);
+  const pago = Math.min(it.amountCents, paidCentsOf(it));
+  const resto = remainingCents(it);
+  const pct = it.amountCents ? Math.round((pago / it.amountCents) * 100) : 0;
   return (
-    <li className={`item st-${st}`}>
-      <div className="item-main">
-        <span className="item-title">
-          {showDescription ? it.description : `Parcela ${it.number}/${it.total}`}
-          {showDescription && it.total > 1 && <small> · {it.number}/{it.total}</small>}
-        </span>
-        <span className="item-sub">
-          {formatBR(it.dueDate)} · {it.paid ? `paga em ${new Date(it.paidAt!).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}` : statusText(it.dueDate, today)}
-        </span>
+    <li className={`item inst st-${st}`}>
+      <div className="inst-top">
+        <div className="item-main">
+          <span className="item-title">
+            {showDescription ? it.description : `Parcela ${it.number}/${it.total}`}
+            {showDescription && it.total > 1 && <small> · {it.number}/{it.total}</small>}
+          </span>
+          <span className="item-sub">
+            {formatBR(it.dueDate)} · {status === 'paga'
+              ? `paga em ${new Date(it.paidAt ?? Date.now()).toLocaleDateString('pt-BR', { timeZone: 'America/Sao_Paulo' })}`
+              : statusText(it.dueDate, today)}
+          </span>
+        </div>
+        <div className="item-side">
+          <span className="item-amount">{formatBRL(it.amountCents)}</span>
+          <span className={`pill pill-${status}`}>{STATUS_LABEL[status]}</span>
+        </div>
       </div>
-      <div className="item-side">
-        <span className="item-amount">{formatBRL(it.amountCents)}</span>
-        {it.paid
-          ? <button className="btn tiny ghost" onClick={() => it.receiptId && viewReceipt(it.receiptId)}>🧾 Comprovante</button>
-          : <button className="btn tiny primary" onClick={() => pay(it)}>Pagar</button>}
-        {extra}
+      {status === 'parcial' && (
+        <div className="inst-progress" aria-label={`${formatBRL(pago)} de ${formatBRL(it.amountCents)} pagos`}>
+          <div className="bar"><div style={{ width: `${pct}%` }} /></div>
+          <span className="small"><strong>{formatBRL(pago)}</strong> de {formatBRL(it.amountCents)} · falta <strong>{formatBRL(resto)}</strong></span>
+        </div>
+      )}
+      <div className="inst-actions">
+        <button className="btn primary" disabled={status === 'paga'} onClick={() => pay(it)}>Pagar</button>
+        <button className="btn outline" disabled={status === 'paga'} onClick={() => payPartial(it)}>Pago parcial</button>
+        <button className="btn" onClick={() => viewPayments(it)}>Comprovantes ({count})</button>
       </div>
     </li>
   );

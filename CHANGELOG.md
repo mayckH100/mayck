@@ -1,5 +1,28 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.2.0 — 01/12/2026
+
+Pagamento parcial, baixa automática e comprovantes por parcela.
+
+- **Nova conta / edição**: o padrão é “Valor da parcela” + “Nº de parcelas”, com o total calculado ao vivo
+  (“Total: R$ 1.000,00 · 10x de R$ 100,00 = R$ 1.000,00”) e salvo. “Prefiro informar o valor total” fica como link
+  discreto. Parcela única: o valor da parcela é o total. A lista de contas e o detalhe mostram “12x de R$ 1.500,00 =
+  R$ 18.000,00”.
+- **3 botões em toda parcela** (`InstallmentRow`): **Pagar** (quita o restante, data padrão hoje em America/Sao_Paulo,
+  comprovante foto/PDF opcional e incentivado), **Pago parcial** (valor > 0 e ≤ restante, data e comprovante) e
+  **Comprovantes (N)** (lista de pagamentos com miniatura, tela cheia, baixar/compartilhar, total pago, restante e
+  excluir com confirmação).
+- **Status** Em aberto / Parcial (barra “R$ 500,00 de R$ 1.500,00”) / Paga. Baixa automática quando a soma dos
+  pagamentos ≥ valor da parcela (centavos inteiros); excluir um pagamento reabre a parcela. Conta com todas as parcelas
+  pagas aparece como **Quitada**.
+- **Restante nas contas do app**: Início (“Em aberto no mês”, vencidas), pendências, previsão mensal (`emAberto`) e a
+  sincronização dos Alertas usam só o que falta das parcelas parciais.
+- **Dados** (`src/lib/db.ts`, `src/lib/payments.ts`): nova tabela `payments` (IndexedDB versão 2). A migração transforma
+  cada parcela já paga em um pagamento único do valor dela, na data da baixa, com o mesmo comprovante. Backup versão 2
+  exporta/importa os pagamentos; backup antigo (versão 1) é convertido do mesmo jeito na importação.
+- Testes com fake-indexeddb: soma parcial, baixa automática, excesso recusado, excluir pagamento reabrindo a parcela,
+  migração, backup v1/v2 e total calculado.
+
 ## 2.1.1 — 01/12/2026
 
 Correções a partir dos testes no celular (Android).

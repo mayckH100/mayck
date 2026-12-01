@@ -1,7 +1,8 @@
-import { db } from './db';
+import { db, legacyPaymentFor, type Installment, type Payment } from './db';
 
 export const BACKUP_APP = 'minha-caixa-kofre';
-export const BACKUP_VERSION = 1;
+/** 1 = até a 2.1.1 (baixa única com receiptId na parcela); 2 = 2.2.0 (pagamentos por parcela). */
+export const BACKUP_VERSION = 2;
 
 export async function blobToBase64(blob: Blob): Promise<string> {
   const bytes = new Uint8Array(await blob.arrayBuffer());
@@ -29,6 +30,7 @@ export async function exportBackup(): Promise<string> {
     incomeReceipts: await db.incomeReceipts.toArray(),
     bills: await db.bills.toArray(),
     installments: await db.installments.toArray(),
+    payments: await db.payments.toArray(),
     settings: await db.settings.toArray(),
     receipts: await Promise.all(
       receipts.map(async (r) => ({
@@ -41,7 +43,7 @@ export async function exportBackup(): Promise<string> {
 }
 
 /** Substitui TODOS os dados locais pelos do backup. */
-export async function importBackup(json: string): Promise<{ bills: number; incomes: number; receipts: number }> {
+export async function importBackup(json: string): Promise<{ bills: number; incomes: number; receipts: number; payments: number }> {
   let data: any;
   try {
     data = JSON.parse(json);
@@ -50,14 +52,25 @@ export async function importBackup(json: string): Promise<{ bills: number; incom
   }
   if (data?.app !== BACKUP_APP) throw new Error('Este arquivo não é um backup do Minha Caixa Kofre.');
   if (data.version > BACKUP_VERSION) throw new Error('Backup de uma versão mais nova do app. Atualize o app.');
-  const tables = [db.incomeTypes, db.incomes, db.incomeReceipts, db.bills, db.installments, db.receipts, db.settings];
+  // Backup antigo (v1): cada parcela paga vira um pagamento único equivalente, com o mesmo comprovante.
+  let installments: Installment[] = data.installments ?? [];
+  let payments: Payment[] = data.payments ?? [];
+  if (!data.version || data.version < 2) {
+    payments = installments.map(legacyPaymentFor).filter((p): p is Payment => !!p);
+    installments = installments.map((i) => {
+      const { receiptId: _r, ...rest } = i;
+      return { ...rest, paidCents: i.paid ? i.amountCents : 0 };
+    });
+  }
+  const tables = [db.incomeTypes, db.incomes, db.incomeReceipts, db.bills, db.installments, db.payments, db.receipts, db.settings];
   await db.transaction('rw', tables, async () => {
     await Promise.all(tables.map((t) => t.clear()));
     await db.incomeTypes.bulkAdd(data.incomeTypes ?? []);
     await db.incomes.bulkAdd(data.incomes ?? []);
     await db.incomeReceipts.bulkAdd(data.incomeReceipts ?? []);
     await db.bills.bulkAdd(data.bills ?? []);
-    await db.installments.bulkAdd(data.installments ?? []);
+    await db.installments.bulkAdd(installments);
+    await db.payments.bulkAdd(payments);
     await db.settings.bulkAdd(data.settings ?? []);
     await db.receipts.bulkAdd(
       (data.receipts ?? []).map((r: any) => ({
@@ -66,5 +79,5 @@ export async function importBackup(json: string): Promise<{ bills: number; incom
       })),
     );
   });
-  return { bills: data.bills?.length ?? 0, incomes: data.incomes?.length ?? 0, receipts: data.receipts?.length ?? 0 };
+  return { bills: data.bills?.length ?? 0, incomes: data.incomes?.length ?? 0, receipts: data.receipts?.length ?? 0, payments: payments.length };
 }

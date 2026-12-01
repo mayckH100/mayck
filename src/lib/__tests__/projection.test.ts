@@ -21,9 +21,9 @@ describe('projeção', () => {
     ];
     const s = monthlySummary(['2026-01', '2026-02', '2026-03'], [salario, extra], [], inst);
     expect(s).toEqual([
-      { month: '2026-01', receber: 300000, pagar: 100000, saldo: 200000, acumulado: 200000 },
-      { month: '2026-02', receber: 350000, pagar: 100000, saldo: 250000, acumulado: 450000 },
-      { month: '2026-03', receber: 300000, pagar: 0, saldo: 300000, acumulado: 750000 },
+      { month: '2026-01', receber: 300000, pagar: 100000, emAberto: 100000, saldo: 200000, acumulado: 200000 },
+      { month: '2026-02', receber: 350000, pagar: 100000, emAberto: 100000, saldo: 250000, acumulado: 450000 },
+      { month: '2026-03', receber: 300000, pagar: 0, emAberto: 0, saldo: 300000, acumulado: 750000 },
     ]);
   });
   it('nextMonths', () => {

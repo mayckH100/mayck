@@ -49,19 +49,3 @@ export async function saveReceiptFile(file: File): Promise<number> {
   const r: Receipt = { blob, mime, name, size: blob.size, createdAt: Date.now() };
   return db.receipts.add(r);
 }
-
-/** Dá baixa na parcela: só funciona com comprovante anexado. */
-export async function payInstallment(installmentId: number, file: File | null | undefined): Promise<void> {
-  if (!file) throw new Error('Anexe o comprovante para marcar como paga.');
-  const receiptId = await saveReceiptFile(file);
-  await db.installments.update(installmentId, { paid: 1, paidAt: Date.now(), receiptId });
-}
-
-export async function undoPayment(installmentId: number): Promise<void> {
-  const it = await db.installments.get(installmentId);
-  if (!it) return;
-  await db.transaction('rw', db.installments, db.receipts, async () => {
-    if (it.receiptId) await db.receipts.delete(it.receiptId);
-    await db.installments.update(installmentId, { paid: 0, paidAt: undefined, receiptId: undefined });
-  });
-}

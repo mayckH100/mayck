@@ -2,8 +2,10 @@ import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { formatBR, parseBR } from '../lib/dates';
 import { centsToInput, parseBRL } from '../lib/money';
 
-export function Modal({ title, onClose, children, footer, center = true }: {
+export function Modal({ title, onClose, children, footer, center = true, full = false }: {
   title: string; onClose?: () => void; children: ReactNode; footer?: ReactNode; center?: boolean;
+  /** Tela cheia (ex.: comprovante). */
+  full?: boolean;
 }) {
   useEffect(() => {
     const onKey = (e: KeyboardEvent) => e.key === 'Escape' && onClose?.();
@@ -11,7 +13,7 @@ export function Modal({ title, onClose, children, footer, center = true }: {
     return () => window.removeEventListener('keydown', onKey);
   }, [onClose]);
   return (
-    <div className={`overlay ${center ? 'center' : ''}`} role="dialog" aria-modal="true" aria-label={title}
+    <div className={`overlay ${center && !full ? 'center' : ''} ${full ? 'full' : ''}`} role="dialog" aria-modal="true" aria-label={title}
       onClick={(e) => e.target === e.currentTarget && onClose?.()}>
       <div className="modal">
         <div className="modal-head">

@@ -8,6 +8,7 @@ import type { BoletoInfo } from '../lib/boleto';
 import { BoletoReader } from '../components/BoletoReader';
 import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
 import { CATEGORIES } from '../lib/categories';
+import { hasPayments, installmentStatus } from '../lib/payments';
 
 /** Editar conta: mesmos campos do cadastro, com as parcelas já pagas preservadas. */
 export function EditBill({ bill, installments, onClose }: { bill: Bill; installments: Installment[]; onClose: () => void }) {
@@ -18,13 +19,13 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   onClose: () => void; startWithBoleto?: boolean; edit?: { bill: Bill; installments: Installment[] };
 }) {
   const initial = useMemo(() => (edit ? planFromInstallments(edit.installments) : null), [edit]);
-  const paidCount = edit?.installments.filter((i) => i.paid).length ?? 0;
+  const paidCount = edit?.installments.filter(hasPayments).length ?? 0;
   const [description, setDescription] = useState(edit?.bill.description ?? '');
   const [category, setCategory] = useState(edit?.bill.category ?? '');
   /** Valor digitado: da parcela ou total, conforme o modo. */
   const [amount, setAmount] = useState<number | null>(initial?.amountCents ?? null);
   const [count, setCount] = useState(initial?.count ?? 1);
-  /** Escolha do cliente; sem escolha, o padrão com mais de 1 parcela é "valor da parcela". À vista é sempre o valor da conta. */
+  /** Escolha do cliente; o padrão é "valor da parcela" (o total é calculado). À vista, a parcela é o próprio total. */
   const [chosenMode, setChosenMode] = useState<AmountMode | null>(initial?.mode ?? null);
   const [bankName, setBankName] = useState(edit?.bill.bankName ?? '');
   const [boletoLine, setBoletoLine] = useState(edit?.bill.boletoLine ?? '');
@@ -65,7 +66,7 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   const makePreview = () => {
     setError('');
     if (!description.trim()) return setError('Informe a descrição.');
-    if (!amount || amount <= 0) return setError(mode === 'parcela' ? 'Informe o valor da parcela.' : count > 1 ? 'Informe o valor total.' : 'Informe o valor.');
+    if (!amount || amount <= 0) return setError(mode === 'total' && count > 1 ? 'Informe o valor total.' : 'Informe o valor da parcela.');
     if (!isValidISO(firstDue)) return setError('Informe a data do 1º vencimento.');
     try {
       if (!edit) return setPreview(planInstallments(mode, amount, count, firstDue));
@@ -112,14 +113,14 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
           <button className="btn ghost" onClick={() => setPreview(null)}>Voltar</button>
           <button className="btn primary" onClick={save}>{edit ? 'Salvar alterações' : `Salvar ${preview.length > 1 ? `${preview.length} parcelas` : 'conta'}`}</button>
         </>}>
-        <p className="muted">{description} · você pode ajustar valor e vencimento de cada parcela antes de salvar.{paidCount > 0 && ' As parcelas já pagas não mudam.'}</p>
+        <p className="muted">{description} · você pode ajustar valor e vencimento de cada parcela antes de salvar.{paidCount > 0 && ' As parcelas com pagamento não mudam.'}</p>
         <div className="preview-list">
           {preview.map((p, idx) => (
             p.paid ? (
               <div className="preview-row locked" key={p.number}>
                 <span className="badge paid">{p.number}/{p.total}</span>
                 <span>{formatBRL(p.amountCents)}</span>
-                <span className="small">{formatBR(p.dueDate)} · paga</span>
+                <span className="small">{formatBR(p.dueDate)} · {(() => { const e = edit?.installments.find((i) => i.number === p.number); return e && installmentStatus(e) === 'parcial' ? 'parcial' : 'paga'; })()}</span>
               </div>
             ) : (
             <div className="preview-row" key={p.number}>
@@ -148,7 +149,7 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
           : <button className="btn ghost" onClick={onClose}>Cancelar</button>}
         <button className="btn primary" onClick={makePreview}>{edit ? 'Revisar e salvar' : 'Ver parcelas'}</button>
       </>}>
-      {edit && paidCount > 0 && <p className="type-note"><span aria-hidden="true">ℹ️</span><span>{paidCount} parcela(s) já paga(s): valor, vencimento e comprovante delas ficam como estão. As mudanças valem para as parcelas em aberto.</span></p>}
+      {edit && paidCount > 0 && <p className="type-note"><span aria-hidden="true">ℹ️</span><span>{paidCount} parcela(s) com pagamento: valor, vencimento e comprovantes delas ficam como estão. As mudanças valem para as parcelas em aberto.</span></p>}
       {!showBoleto ? (
         <button className="btn block outline" onClick={() => setShowBoleto(true)}>🔎 Preencher com boleto (linha, câmera ou PDF)</button>
       ) : (
@@ -157,28 +158,13 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
       <Field label="Descrição">
         <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Geladeira, Cartão, Aluguel" />
       </Field>
-      {count > 1 && (
-        <div className="segmented" role="group" aria-label="Como informar o valor">
-          <button type="button" className={mode === 'parcela' ? 'on' : ''} aria-pressed={mode === 'parcela'} onClick={() => switchMode('parcela')}>Valor da parcela</button>
-          <button type="button" className={mode === 'total' ? 'on' : ''} aria-pressed={mode === 'total'} onClick={() => switchMode('total')}>Valor total</button>
-        </div>
-      )}
-      <Field label={count <= 1 ? 'Valor' : mode === 'parcela' ? 'Valor da parcela' : 'Valor total'}>
-        <MoneyInput value={amount} onChange={setAmount} />
-      </Field>
-      <Field label="Categoria (opcional)" hint="Usada no limite de gastos por categoria">
-        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoria">
-          <option value="">Sem categoria</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
-        </select>
-      </Field>
       <div className="grid2">
-        <Field label="Nº de parcelas">
-          <input type="number" min={1} max={420} inputMode="numeric" value={count}
-            onChange={(e) => setCount(Math.max(1, Math.min(420, parseInt(e.target.value || '1', 10))))} />
+        <Field label={mode === 'total' && count > 1 ? 'Valor total' : 'Valor da parcela'}>
+          <MoneyInput id="valor-parcela" value={amount} onChange={setAmount} />
         </Field>
-        <Field label="1º vencimento">
-          <DateInput value={firstDue} onChange={setFirstDue} />
+        <Field label="Nº de parcelas">
+          <input type="number" min={1} max={420} inputMode="numeric" value={count} aria-label="Nº de parcelas"
+            onChange={(e) => setCount(Math.max(1, Math.min(420, parseInt(e.target.value || '1', 10) || 1)))} />
         </Field>
       </div>
       <div className="chips">
@@ -186,6 +172,27 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
           <button key={n} type="button" className={`chip ${count === n ? 'on' : ''}`} onClick={() => setCount(n)}>{n === 1 ? 'À vista' : `${n}x`}</button>
         ))}
       </div>
+      <p className="total-line" aria-live="polite" data-testid="total-calculado">
+        Total: <strong>{total != null && total > 0 ? formatBRL(perInstallment ? sumCents(perInstallment) : total) : 'R$ 0,00'}</strong>
+        {perInstallment && count > 1 && <small>{count}x de {formatBRL(perInstallment[0].amountCents)}
+          {perInstallment[count - 1].amountCents !== perInstallment[0].amountCents && <> (última {formatBRL(perInstallment[count - 1].amountCents)})</>}
+          {' '}= {formatBRL(sumCents(perInstallment))}</small>}
+        {count <= 1 && <small>Parcela única: o valor da parcela é o total.</small>}
+      </p>
+      {count > 1 && (
+        <button type="button" className="link-discreet" onClick={() => switchMode(mode === 'parcela' ? 'total' : 'parcela')}>
+          {mode === 'parcela' ? 'Prefiro informar o valor total' : 'Voltar a informar o valor da parcela'}
+        </button>
+      )}
+      <Field label="1º vencimento">
+        <DateInput value={firstDue} onChange={setFirstDue} />
+      </Field>
+      <Field label="Categoria (opcional)" hint="Usada no limite de gastos por categoria">
+        <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoria">
+          <option value="">Sem categoria</option>
+          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+        </select>
+      </Field>
       <div className="grid2">
         <Field label="Banco / empresa (opcional)">
           <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ex.: Banco do Brasil" />
@@ -195,13 +202,10 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
         </Field>
       </div>
       {perInstallment && (
-        <p className="muted bill-summary" aria-live="polite">
+        <p className="muted bill-summary small">
           {count > 1
-            ? <>{count}x de <strong>{formatBRL(perInstallment[0].amountCents)}</strong>
-              {perInstallment[count - 1].amountCents !== perInstallment[0].amountCents && <> (última {formatBRL(perInstallment[count - 1].amountCents)})</>}
-              {' '}= <strong>{formatBRL(sumCents(perInstallment))}</strong>, 1º vencimento {formatBR(perInstallment[0].dueDate)}
-              {' '}<span className="small">(última em {formatBR(perInstallment[count - 1].dueDate)})</span></>
-            : <>Conta avulsa de <strong>{formatBRL(perInstallment[0].amountCents)}</strong> vencendo em {formatBR(firstDue)}</>}
+            ? <>1º vencimento {formatBR(perInstallment[0].dueDate)}, última em {formatBR(perInstallment[count - 1].dueDate)}</>
+            : <>Conta avulsa vencendo em {formatBR(firstDue)}</>}
         </p>
       )}
       {error && <p className="error">{error}</p>}

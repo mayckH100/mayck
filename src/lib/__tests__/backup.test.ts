@@ -17,7 +17,7 @@ describe('backup', () => {
     await db.bills.clear();
     await db.receipts.clear();
     const res = await importBackup(json);
-    expect(res).toEqual({ bills: 1, incomes: 0, receipts: 1 });
+    expect(res).toMatchObject({ bills: 1, incomes: 0, receipts: 1 });
     const r = await db.receipts.get(receiptId);
     expect(r?.mime).toBe('image/jpeg');
     expect(r?.size).toBe(3);
