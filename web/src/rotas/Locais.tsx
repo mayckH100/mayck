@@ -1,0 +1,82 @@
+/**
+ * v1.62.0 — MCK ROTAS: Locais (clientes e endereços de coleta e entrega). Usados nas paradas das rotas.
+ * Só proprietário/administrador.
+ */
+import { useState } from 'react';
+import { post, put, del } from '../api';
+import { useAuth } from '../auth';
+import { useApi, Async, Empty, Modal, Field, useAction } from '../ui';
+import { Cabecalho } from '../erp/pagina';
+import { NOME_PAPEL_LOCAL, type Local } from './comum';
+
+export default function Locais() {
+  const { can } = useAuth();
+  const lista = useApi<Local[]>(can('OWNER', 'ADMIN') ? '/rotas/locais' : null);
+  const [editando, setEditando] = useState<Local | 'novo' | null>(null);
+  const [busca, setBusca] = useState('');
+  if (!can('OWNER', 'ADMIN')) return <div className="card small">Só o proprietário ou um administrador vê os cadastros do MCK ROTAS.</div>;
+  const q = busca.trim().toLowerCase();
+  return (
+    <div className="stack">
+      <Cabecalho titulo="Locais" ajuda="Clientes e endereços onde o motorista coleta ou entrega. Cadastre uma vez e escolha na hora de montar a rota."
+        acao={{ label: '+ Novo local', onClick: () => setEditando('novo') }}>
+        <input value={busca} onChange={(e) => setBusca(e.target.value)} placeholder="Buscar nome ou cidade" aria-label="Buscar local" style={{ maxWidth: 220 }} />
+      </Cabecalho>
+      <Async state={lista}>{(l) => {
+        if (!l.length) return <Empty title="Nenhum local cadastrado"><button className="btn primary" onClick={() => setEditando('novo')}>Cadastrar o primeiro</button></Empty>;
+        const vis = l.filter((x) => !q || `${x.nome} ${x.cidade} ${x.endereco}`.toLowerCase().includes(q));
+        return (
+          <div className="stack" style={{ gap: 8 }}>
+            {vis.map((x) => (
+              <button key={x.id} type="button" className="card" onClick={() => setEditando(x)} style={{ padding: 12, textAlign: 'left', display: 'grid', gap: 4, cursor: 'pointer', font: 'inherit', color: 'inherit' }}>
+                <div className="row between"><strong>{x.nome}</strong><span className="badge">{NOME_PAPEL_LOCAL[x.papel]}</span></div>
+                <div className="small muted">{[x.endereco, x.cidade && `${x.cidade}${x.uf ? `/${x.uf}` : ''}`, x.contato, x.telefone].filter(Boolean).join(' · ') || 'Sem endereço'}</div>
+              </button>
+            ))}
+            {!vis.length && <div className="small muted">Nenhum local com “{busca}”.</div>}
+          </div>
+        );
+      }}</Async>
+      {editando && <FormLocal l={editando === 'novo' ? null : editando} onClose={() => setEditando(null)} onDone={() => { setEditando(null); lista.reload(); }} />}
+    </div>
+  );
+}
+
+function FormLocal({ l, onClose, onDone }: { l: Local | null; onClose: () => void; onDone: () => void }) {
+  const [f, setF] = useState({
+    nome: l?.nome ?? '', papel: l?.papel ?? 'AMBOS', cnpj: l?.cnpj ?? '', endereco: l?.endereco ?? '', cidade: l?.cidade ?? '', uf: l?.uf ?? '',
+    cep: l?.cep ?? '', contato: l?.contato ?? '', telefone: l?.telefone ?? '', instrucoes: l?.instrucoes ?? '',
+  });
+  const { busy, run } = useAction();
+  const set = (p: Partial<typeof f>) => setF({ ...f, ...p });
+  async function salvar() {
+    const corpo = { ...f, nome: f.nome.trim(), uf: f.uf.trim().toUpperCase() };
+    if (await run(() => (l ? put(`/rotas/locais/${l.id}`, corpo) : post('/rotas/locais', corpo)), l ? 'Local atualizado' : 'Local cadastrado')) onDone();
+  }
+  async function excluir() {
+    if (!l || !confirm(`Excluir o local ${l.nome}?`)) return;
+    if (await run(() => del(`/rotas/locais/${l.id}`), 'Local excluído')) onDone();
+  }
+  return (
+    <Modal title={l ? l.nome : 'Novo local'} onClose={onClose}>
+      <div className="stack">
+        <Field label="Nome"><input value={f.nome} onChange={(e) => set({ nome: e.target.value })} placeholder="Ex.: Mercado Bom Preço" /></Field>
+        <Field label="Usado para"><select value={f.papel} onChange={(e) => set({ papel: e.target.value as Local['papel'] })}>{Object.entries(NOME_PAPEL_LOCAL).map(([k, n]) => <option key={k} value={k}>{n}</option>)}</select></Field>
+        <Field label="Endereço"><input value={f.endereco} onChange={(e) => set({ endereco: e.target.value })} placeholder="Rua, número, bairro" /></Field>
+        <div className="grid g2" style={{ gap: 12 }}>
+          <Field label="Cidade"><input value={f.cidade} onChange={(e) => set({ cidade: e.target.value })} /></Field>
+          <Field label="UF"><input value={f.uf} onChange={(e) => set({ uf: e.target.value.toUpperCase() })} maxLength={2} /></Field>
+          <Field label="CEP"><input value={f.cep} onChange={(e) => set({ cep: e.target.value })} inputMode="numeric" maxLength={10} /></Field>
+          <Field label="CNPJ"><input value={f.cnpj} onChange={(e) => set({ cnpj: e.target.value })} inputMode="numeric" maxLength={20} /></Field>
+          <Field label="Contato"><input value={f.contato} onChange={(e) => set({ contato: e.target.value })} /></Field>
+          <Field label="Telefone"><input value={f.telefone} onChange={(e) => set({ telefone: e.target.value })} inputMode="tel" /></Field>
+        </div>
+        <Field label="Instruções para o motorista" hint="Ex.: entrega pelos fundos, horário de recebimento"><textarea value={f.instrucoes} onChange={(e) => set({ instrucoes: e.target.value })} rows={2} maxLength={500} /></Field>
+        <div className="row between">
+          {l ? <button type="button" className="btn danger" disabled={busy} onClick={excluir}>Excluir</button> : <span />}
+          <button type="button" className="btn primary" disabled={busy || f.nome.trim().length < 2} onClick={salvar}>Salvar</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
