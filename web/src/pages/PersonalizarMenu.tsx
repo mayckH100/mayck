@@ -32,7 +32,7 @@ export default function PersonalizarMenu() {
   });
   const erro = erroDoLayout(l);
   const salvar = async () => { if (await run(() => patch('/org', { layoutMenu: l }), 'Menu atualizado')) await refresh(); };
-  const apps = MODULOS.filter((m) => m.id !== 'master');
+  const apps = MODULOS; // v1.62.0: o Painel Master não está mais entre os apps
 
   const Chaves = ({ chave, desligado }: { chave: string; desligado?: boolean }) => (
     <div className="row" style={{ gap: 14, flexWrap: 'wrap' }}>

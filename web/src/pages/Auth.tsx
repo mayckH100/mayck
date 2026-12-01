@@ -13,6 +13,10 @@ import { VersaoRodape } from '../Versao';
 export function Brand() {
   return <div className="brand"><img src="/logo.svg" alt="" /> MCKBOT</div>;
 }
+/** v1.62.0: marca do MCK ROTAS (produto próprio; mesmo login e mesma conta do MCKBOT). */
+export function BrandRotas() {
+  return <div className="brand"><img src="/logo.svg" alt="" /> MCK ROTAS</div>;
+}
 
 const AuthWrap = ({ children }: { children: React.ReactNode }) => <div className="auth">{children}</div>;
 export const Forgot = () => <ForgotPassword app="mckbot" Wrap={AuthWrap} Brand={Brand} />;
@@ -21,8 +25,11 @@ export const Verify = () => <VerifyEmail Wrap={AuthWrap} Brand={Brand} />;
 export const Completar = () => <CompleteCadastro Wrap={AuthWrap} Brand={Brand} />;
 
 
-export function Login() {
+export function Login({ rotas = false }: { rotas?: boolean }) {
   const { setMe } = useAuth();
+  // v1.62.0: entrada pelo MCK ROTAS (/rotas/login) cai em /rotas depois de entrar.
+  const destino = rotas ? '/rotas' : '/';
+  const Marca = rotas ? BrandRotas : Brand;
   const nav = useNavigate();
   const [identifier, setIdentifier] = useState('');
   const [password, setPassword] = useState('');
@@ -33,34 +40,51 @@ export function Login() {
     e.preventDefault();
     setBusy(true); setError('');
     try {
-      const r = await post('/auth/login', { identifier, password, app: 'mckbot' });
-      if (r?.mfaRequired) { setMfaToken(r.mfaToken); setPassword(''); } else { setMe(r); nav('/'); }
+      const r = await post('/auth/login', { identifier, password, app: rotas ? 'rotas' : 'mckbot' });
+      if (r?.mfaRequired) { setMfaToken(r.mfaToken); setPassword(''); } else { setMe(r); nav(destino); }
     } catch (err) { setError((err as Error).message); } finally { setBusy(false); }
   };
   return (
     <div className="auth auth-wide">
       <div className="auth-col">
         {mfaToken ? (
-          <div className="card stack"><Brand /><MfaLoginStep mfaToken={mfaToken} app="mckbot" onDone={(m) => { setMe(m); nav('/'); }} onCancel={() => setMfaToken(null)} /></div>
+          <div className="card stack"><Marca /><MfaLoginStep mfaToken={mfaToken} app="mckbot" onDone={(m) => { setMe(m); nav(destino); }} onCancel={() => setMfaToken(null)} /></div>
         ) : (
         <form className="card stack" onSubmit={submit}>
-          <Brand />
-          <p className="muted" style={{ textAlign: 'center' }}>Atendimento no WhatsApp com fluxos e IA</p>
+          <Marca />
+          <p className="muted" style={{ textAlign: 'center' }}>{rotas ? 'Frota, rotas, coletas e entregas' : 'Atendimento no WhatsApp com fluxos e IA'}</p>
           {error && <div className="alert err" role="alert">{error}{/incorret|inválid|bloquead/i.test(error) && <> <Link to="/esqueci-senha" style={{ fontWeight: 600 }}>Redefinir minha senha</Link></>}</div>}
           <Field label="E-mail, CPF/CNPJ ou celular"><input autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></Field>
           <Field label="Senha"><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <div style={{ textAlign: 'right', marginTop: -6 }}><Link to="/esqueci-senha" style={{ fontWeight: 600 }}>Esqueci minha senha</Link></div>
           <button className="btn primary" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>
-          <p className="small muted" style={{ textAlign: 'center' }}>Ainda não tem conta? <Link to="/cadastro">Criar conta grátis</Link></p>
+          <p className="small muted" style={{ textAlign: 'center' }}>Ainda não tem conta? <Link to={rotas ? '/rotas/cadastro' : '/cadastro'}>Criar conta grátis</Link></p>
           <div className="row" style={{ justifyContent: 'center', gap: 12, flexWrap: 'wrap' }}>
             <InstallButton appName="MCKBOT" />
             <a href="/mensagem/login" className="small">Ir para MCK Mensagens</a>
+            {rotas ? <Link to="/login" className="small">Ir para o MCKBOT</Link> : <Link to="/rotas/login" className="small">Ir para o MCK ROTAS</Link>}
           </div>
           <VersaoRodape />
         </form>
         )}
-        <PlansShowcase />
+        {!rotas && <PlansShowcase />}
       </div>
+    </div>
+  );
+}
+
+/**
+ * v1.62.0 — Cadastro do MCK ROTAS (/rotas/cadastro ou /cadastro?app=rotas): mesmo cadastro e mesma confirmação por
+ * e-mail do MCKBOT; a conta já começa com 7 dias grátis do MCK ROTAS (sem cartão) e cai em /rotas.
+ */
+export function RegisterRotas() {
+  const { setMe } = useAuth();
+  const nav = useNavigate();
+  return (
+    <div className="auth">
+      <SignupFlow app="rotas" Brand={BrandRotas}
+        notices={<div className="alert info" data-testid="aviso-rotas">Frota, rotas, coletas e entregas. <strong>7 dias grátis, sem cartão.</strong> Depois, você paga por veículo ativo no mês.</div>}
+        onDone={(m) => { setMe(m); nav('/rotas'); }} />
     </div>
   );
 }
@@ -69,6 +93,7 @@ export function Register() {
   const { setMe } = useAuth();
   const nav = useNavigate();
   const [sp] = useSearchParams();
+  if (sp.get('app') === 'rotas') return <RegisterRotas />;
   const plano = sp.get('plano');
   const PLAN_NAME = usePlanNames(); // nomes do Master; plano fora de venda não aparece
   const cupom = normalizeCoupon(sp.get('cupom')) || storedCoupon();

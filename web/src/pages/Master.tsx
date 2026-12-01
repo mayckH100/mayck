@@ -46,13 +46,15 @@ interface Settings {
   promoValendo?: boolean;
   /** v1.52.0: preço antigo garantido (reajuste) para quem já pagava antes de `ate`. */
   legacy?: { ate: string; prices: Record<PlanProduct, Record<Cycle, number>> } | null;
+  /** v1.62.0: MCK ROTAS (produto próprio, por veículo ativo/mês). */
+  rotas?: { name: string; priceCents: number; visible: boolean; trialDays: number };
 }
 /** ISO → valor do <input type="datetime-local"> em horário de Brasília (UTC-3, sem horário de verão). */
 const isoToBrt = (iso: string | null | undefined) => (iso ? new Date(Date.parse(iso) - 3 * 3600_000).toISOString().slice(0, 16) : '');
 const brtToIso = (v: string) => (v ? `${v}:59.000-03:00` : null);
 
 const TABS = [
-  ['geral', 'Visão geral'], ['clientes', 'Clientes'], ['vencimentos', 'Vencimentos'], ['pagamentos', 'Pagamentos'], ['atividades', 'Atividades'], ['avisos', 'Avisos'], ['novidades', 'Novidades'], ['indicacoes', 'Indicações'], ['mckia', 'MCK IA'], ['sdr', 'SDR com IA'], ['configuracoes', 'Configurações'],
+  ['geral', 'Visão geral'], ['clientes', 'Clientes (todos os apps)'], ['uso', 'Uso por cliente'], ['vencimentos', 'Vencimentos'], ['pagamentos', 'Pagamentos'], ['atividades', 'Atividades'], ['avisos', 'Avisos'], ['novidades', 'Novidades'], ['indicacoes', 'Indicações'], ['mckia', 'MCK IA'], ['sdr', 'SDR com IA'], ['configuracoes', 'Configurações'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -194,11 +196,11 @@ function Overview() {
           <Stat label="Clientes" value={fmtNum(d.totalClients)} sub={`${fmtNum(d.totals.ATIVA)} assinatura(s) ativa(s) · ${fmtNum(d.totals.TRIAL)} em teste`} />
         </div>
         <div className="grid g2">
-          {PRODUCTS.map((p) => {
+          {[...PRODUCTS, 'ROTAS' as const].map((p) => {
             const c = d.byProduct[p] ?? { ATIVA: 0, TRIAL: 0, VENCIDA: 0, BLOQUEADA: 0 };
             return (
               <div key={p} className="card">
-                <h2>{PRODUCT_LABEL[p]}</h2>
+                <h2>{appLabel(p)}</h2>
                 <div className="grid g4" style={{ gap: 8 }}>
                   {STATUSES.map((s) => (
                     <div key={s} className="stat"><div className="l"><SubBadge status={s} /></div><div className="v">{fmtNum(c[s])}</div></div>
@@ -237,7 +239,7 @@ function Clients() {
   const nav = useNavigate();
   const set = (patch: Record<string, string>) => {
     const next = new URLSearchParams(sp);
-    next.set('aba', 'clientes');
+    next.set('aba', 'uso');
     for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k); }
     setSp(next, { replace: true });
   };
@@ -257,7 +259,7 @@ function Clients() {
             <option value="">Todos</option>{PRODUCTS.map((p) => <option key={p} value={p}>{PRODUCT_LABEL[p]}</option>)}
           </select></Field></div>
         <button className="btn primary">Buscar</button>
-        {(q || status || product) && <button type="button" className="btn ghost" onClick={() => { setText(''); setSp(new URLSearchParams({ aba: 'clientes' }), { replace: true }); }}>Limpar</button>}
+        {(q || status || product) && <button type="button" className="btn ghost" onClick={() => { setText(''); setSp(new URLSearchParams({ aba: 'uso' }), { replace: true }); }}>Limpar</button>}
       </form>
       <Async state={state}>{(d) => (
         <div className="card">
@@ -286,12 +288,92 @@ function Clients() {
   );
 }
 
+// ---------- v1.62.0: Master central — lista única de empresas de todos os apps ----------
+/** Nome do app/produto no Master (MCK ROTAS é produto próprio, fora dos planos). */
+const appLabel = (p: string) => (p === 'ROTAS' ? 'MCK ROTAS' : p === 'MCKMENSAGEM' ? 'MCK Mensagens' : p === 'COMBO' ? 'Plano Completo (MCK ERP)' : PRODUCT_LABEL[p as PlanProduct] ?? p);
+type StatusApp = SubStatus | 'SEM';
+interface ColunaApp { status: StatusApp; plano: string | null; valorMensalCents: number | null; validUntil: string | null; ciclo: string | null; veiculos?: number }
+type AppId = 'MCKBOT' | 'MCKMENSAGEM' | 'COMBO' | 'ROTAS';
+interface EmpresaRow { id: string; name: string; createdAt: string; owner: { name: string; email: string; disabled: boolean } | null; apps: Record<AppId, ColunaApp>; totalMensalCents: number }
+const APP_IDS: AppId[] = ['MCKBOT', 'MCKMENSAGEM', 'COMBO', 'ROTAS'];
+
+function ColApp({ c, app }: { c: ColunaApp; app: AppId }) {
+  if (c.status === 'SEM') return <span className="muted small">—</span>;
+  return (
+    <div className="small">
+      <SubBadge status={c.status} />
+      {c.plano && <div>{c.plano}</div>}
+      {app === 'ROTAS' && c.veiculos !== undefined && <div className="muted">{c.veiculos} veículo(s) ativo(s)</div>}
+      {c.valorMensalCents !== null && <div><strong>{fmtBRL(c.valorMensalCents)}</strong>/mês</div>}
+      {c.validUntil && <div className="muted">até {fmtDay(c.validUntil)}</div>}
+    </div>
+  );
+}
+
+function Empresas() {
+  const [sp, setSp] = useSearchParams();
+  const q = sp.get('q') ?? '';
+  const status = sp.get('status') ?? '';
+  const app = sp.get('app') ?? '';
+  const page = Math.max(1, Number(sp.get('p')) || 1);
+  const [text, setText] = useState(q);
+  const nav = useNavigate();
+  const set = (patch: Record<string, string>) => {
+    const next = new URLSearchParams(sp);
+    next.set('aba', 'clientes');
+    for (const [k, v] of Object.entries(patch)) { if (v) next.set(k, v); else next.delete(k); }
+    setSp(next, { replace: true });
+  };
+  const qs = new URLSearchParams({ ...(q ? { q } : {}), ...(status ? { status } : {}), ...(app ? { app } : {}), page: String(page) }).toString();
+  const state = useApi<Paged<EmpresaRow> & { apps: { id: AppId; name: string }[] }>(`/master/empresas?${qs}`);
+  const onSearch = (e: FormEvent) => { e.preventDefault(); set({ q: text.trim(), p: '' }); };
+  return (
+    <div className="stack" data-testid="master-empresas">
+      <form className="card row" onSubmit={onSearch} style={{ alignItems: 'flex-end' }}>
+        <div style={{ flex: '2 1 240px' }}><Field label="Buscar"><input value={text} onChange={(e) => setText(e.target.value)} placeholder="Empresa, e-mail ou nome do dono, ID" /></Field></div>
+        <div style={{ flex: '1 1 160px' }}><Field label="App">
+          <select value={app} onChange={(e) => set({ app: e.target.value, p: '' })}>
+            <option value="">Todos os apps</option>{APP_IDS.map((a) => <option key={a} value={a}>{appLabel(a)}</option>)}
+          </select></Field></div>
+        <div style={{ flex: '1 1 150px' }}><Field label="Status">
+          <select value={status} onChange={(e) => set({ status: e.target.value, p: '' })}>
+            <option value="">Todos</option>{STATUSES.map((st) => <option key={st} value={st}>{STATUS_LABEL[st]}</option>)}<option value="SEM">Sem assinatura</option>
+          </select></Field></div>
+        <button className="btn primary">Buscar</button>
+        {(q || status || app) && <button type="button" className="btn ghost" onClick={() => { setText(''); setSp(new URLSearchParams({ aba: 'clientes' }), { replace: true }); }}>Limpar</button>}
+      </form>
+      <Async state={state}>{(d) => (
+        <div className="card">
+          <p className="small muted" style={{ marginTop: 0 }}>{fmtNum(d.total)} empresa(s). Valor mensal: o que está pago hoje (MCK ROTAS = veículos ativos × preço; Plano Completo substitui MCKBOT + MCK Mensagens). Clique na empresa para bloquear, liberar, estender teste ou mudar o plano.</p>
+          {d.items.length === 0 ? <Empty title="Nenhuma empresa encontrada">Ajuste a busca ou os filtros.</Empty> : (
+            <div className="table-wrap">
+              <table>
+                <thead><tr><th>Empresa</th><th>Dono</th>{APP_IDS.map((a) => <th key={a}>{appLabel(a)}</th>)}<th>Valor mensal</th><th>Criado em</th></tr></thead>
+                <tbody>{d.items.map((c) => (
+                  <tr key={c.id} style={{ cursor: 'pointer' }} onClick={() => nav(`/master/clientes/${c.id}`)}>
+                    <td><Link to={`/master/clientes/${c.id}`} onClick={(e) => e.stopPropagation()}><strong>{c.name}</strong></Link></td>
+                    <td className="small">{c.owner ? <>{c.owner.name}{c.owner.disabled && <span className="badge red" style={{ marginLeft: 4 }}>desativado</span>}<div className="muted">{c.owner.email}</div></> : '—'}</td>
+                    {APP_IDS.map((a) => <td key={a}><ColApp c={c.apps[a]} app={a} /></td>)}
+                    <td><strong>{fmtBRL(c.totalMensalCents)}</strong></td>
+                    <td className="small">{fmtDay(c.createdAt)}</td>
+                  </tr>
+                ))}</tbody>
+              </table>
+            </div>
+          )}
+          <Pager page={d.page} total={d.total} pageSize={d.pageSize} onPage={(p) => set({ p: String(p) })} />
+        </div>
+      )}</Async>
+    </div>
+  );
+}
+
 type ActionKind = 'activate' | 'renew-month' | 'renew-year' | 'set-date' | 'block' | 'unblock';
 const ACTION_TITLE: Record<ActionKind, string> = {
   activate: 'Ativar assinatura', 'renew-month': 'Renovar +1 mês', 'renew-year': 'Renovar +1 ano', 'set-date': 'Definir vencimento', block: 'Bloquear assinatura', unblock: 'Desbloquear assinatura',
 };
 
-function ActionModal({ orgId, product, kind, current, onClose, onDone }: { orgId: string; product: PlanProduct; kind: ActionKind; current?: SubscriptionView; onClose: () => void; onDone: () => void }) {
+function ActionModal({ orgId, product, kind, current, onClose, onDone }: { orgId: string; product: PlanProduct | 'ROTAS'; kind: ActionKind; current?: SubscriptionView; onClose: () => void; onDone: () => void }) {
   const [reason, setReason] = useState('');
   const [cycle, setCycle] = useState<Cycle>('MENSAL');
   const [date, setDate] = useState(current ? toDateInput(current.validUntil) : toDateInput(new Date(Date.now() + 30 * 86_400_000)));
@@ -318,10 +400,11 @@ function ActionModal({ orgId, product, kind, current, onClose, onDone }: { orgId
     if (r) { onDone(); onClose(); }
   };
   return (
-    <Modal title={`${ACTION_TITLE[kind]} — ${PRODUCT_LABEL[product]}`} onClose={onClose}>
+    <Modal title={`${ACTION_TITLE[kind]} — ${appLabel(product)}`} onClose={onClose}>
       <form className="stack" onSubmit={submit}>
         <p className="muted">{desc[kind]}</p>
         {product === 'COMBO' && <div className="alert info small">Plano Completo: a ação vale para MCKBOT (com o MCK ERP) e MCKMENSAGEM ao mesmo tempo.</div>}
+        {product === 'ROTAS' && <div className="alert info small">MCK ROTAS: assinatura própria (por veículo). Se a empresa ainda não tinha, o teste começa junto. Definir vencimento num teste estende o teste.</div>}
         {current && <p className="small">Situação atual: <SubBadge status={current.status} /> · vence em {fmtDay(current.validUntil)}</p>}
         {kind === 'activate' && <Field label="Ciclo"><select value={cycle} onChange={(e) => setCycle(e.target.value as Cycle)}>{CYCLES.map((c) => <option key={c} value={c}>{CYCLE_LABEL[c]}</option>)}</select></Field>}
         {kind === 'set-date' && <Field label="Novo vencimento"><input type="date" required value={date} onChange={(e) => setDate(e.target.value)} /></Field>}
@@ -354,7 +437,7 @@ function SubActions({ status, onAction }: { status?: SubStatus; onAction: (k: Ac
 function ClientDetailView({ orgId }: { orgId: string }) {
   const state = useApi<ClientDetail>(`/master/clients/${orgId}`);
   const { me } = useAuth();
-  const [modal, setModal] = useState<{ product: PlanProduct; kind: ActionKind } | null>(null);
+  const [modal, setModal] = useState<{ product: PlanProduct | 'ROTAS'; kind: ActionKind } | null>(null);
   const [tab, setTab] = useState<'cobranca' | 'auditoria'>('cobranca');
   const { busy, run } = useAction();
   const userAction = async (userId: string, body: { disabled?: boolean; isSuperAdmin?: boolean }, label: string, okMsg: string) => {
@@ -364,10 +447,11 @@ function ClientDetailView({ orgId }: { orgId: string }) {
   };
   return (
     <>
-      <div className="row" style={{ marginBottom: 12 }}><Link to="/master?aba=clientes">← Voltar para clientes</Link></div>
+      <div className="row" style={{ marginBottom: 12 }}><Link to="/master?aba=clientes">← Voltar para a lista de clientes</Link></div>
       <Async state={state}>{(c) => {
         const myId = me?.user.id;
-        const bothBlocked = c.subscriptions.length > 0 && c.subscriptions.every((s) => s.status === 'BLOQUEADA');
+        const doCombo = c.subscriptions.filter((s) => s.product === 'MCKBOT' || s.product === 'MCKMENSAGEM');
+        const bothBlocked = doCombo.length > 0 && doCombo.every((s) => s.status === 'BLOQUEADA');
         return (
           <div className="stack">
             <div className="card">
@@ -381,19 +465,19 @@ function ClientDetailView({ orgId }: { orgId: string }) {
               </div>
             </div>
 
-            <div className="grid g2">
-              {PRODUCTS.map((p) => {
+            <div className="grid g3">
+              {[...PRODUCTS, 'ROTAS' as const].map((p) => {
                 const s = c.subscriptions.find((x) => x.product === p);
                 const left = s ? daysLeft(s.validUntil) : 0;
                 return (
                   <div key={p} className="card stack">
-                    <div className="row between"><h2 style={{ margin: 0 }}>{PRODUCT_LABEL[p]}</h2>{s && <SubBadge status={s.status} />}</div>
+                    <div className="row between"><h2 style={{ margin: 0 }}>{appLabel(p)}</h2>{s && <SubBadge status={s.status} />}</div>
                     {s ? (
                       <div className="small">
                         Vencimento: <strong>{fmtDay(s.validUntil)}</strong> {s.status !== 'BLOQUEADA' && (left > 0 ? <span className="muted">({left} dia(s) restantes)</span> : <span className="muted">(vencida)</span>)}
                         <br />Ciclo: {CYCLE_LABEL[s.cycle] ?? s.cycle} · Origem: {SOURCE_LABEL[s.source] ?? s.source}
                       </div>
-                    ) : <p className="muted small">Sem assinatura registrada.</p>}
+                    ) : <p className="muted small">{p === 'ROTAS' ? 'Ainda não usa o MCK ROTAS (Ativar começa a assinatura).' : 'Sem assinatura registrada.'}</p>}
                     <SubActions status={s?.status} onAction={(kind) => setModal({ product: p, kind })} />
                   </div>
                 );
@@ -484,7 +568,7 @@ function Activity() {
 
 /** Rascunho do cartão de um plano (textos como digitados). */
 interface PlanDraft { name: string; desc: string; features: string; modules: Record<PlanModule, boolean>; visible: boolean; MENSAL: string; ANUAL: string }
-const MODULE_HINT: Record<PlanModule, string> = { MCKBOT: 'Atendimento, fluxos, IA, Inbox e Kanban', MCKMENSAGEM: 'Campanhas e SDR de respostas', ERP: 'Vendas, estoque, compras, financeiro, fiscal e BI' };
+const MODULE_HINT: Record<PlanModule, string> = { MCKBOT: 'Atendimento, fluxos, IA, Inbox e Kanban', MCKMENSAGEM: 'Campanhas e SDR de respostas', ERP: 'Vendas, estoque, compras, financeiro, fiscal e BI', ROTAS: 'Frota, rotas, coletas e entregas (normalmente vendido à parte, por veículo)' };
 
 /** Validação do cartão (a mesma regra do servidor): nome, pelo menos um app, preços ≥ 0. */
 export function planDraftError(code: PlanProduct, d: PlanDraft): string | null {
@@ -503,6 +587,8 @@ function PlatformSettingsForm() {
   const state = useApi<Settings>('/master/settings');
   const [plans, setPlans] = useState<Record<string, PlanDraft>>({});
   const [trial, setTrial] = useState('');
+  // v1.62.0: MCK ROTAS (produto próprio): nome, preço por veículo, visível e dias de teste.
+  const [rotas, setRotas] = useState<{ name: string; price: string; visible: boolean; trial: string }>({ name: 'MCK ROTAS', price: '39,90', visible: true, trial: '7' });
   const [intro, setIntro] = useState<{ enabled: boolean; price: string; months: string }>({ enabled: true, price: '58,00', months: '2' });
   const [promo, setPromo] = useState<{ enabled: boolean; codigo: string; nome: string; ate: string; faixa: string; precos: Record<PlanProduct, string> }>({ enabled: false, codigo: '', nome: '', ate: '', faixa: '', precos: { MCKBOT: '', MCKMENSAGEM: '', COMBO: '' } });
   const [secret, setSecret] = useState('');
@@ -518,13 +604,14 @@ function PlatformSettingsForm() {
       const cfg = d.plans?.[pr];
       p[pr] = {
         name: cfg?.name ?? PRODUCT_LABEL[pr], desc: cfg?.desc ?? '', features: (cfg?.features ?? []).join('\n'),
-        modules: { ...(cfg?.modules ?? { MCKBOT: pr !== 'MCKMENSAGEM', MCKMENSAGEM: pr !== 'MCKBOT', ERP: pr === 'COMBO' }) },
+        modules: { ...(cfg?.modules ?? { MCKBOT: pr !== 'MCKMENSAGEM', MCKMENSAGEM: pr !== 'MCKBOT', ERP: pr === 'COMBO', ROTAS: false }) },
         visible: cfg?.visible ?? true,
         MENSAL: centsToInput(d.prices[pr]?.MENSAL), ANUAL: centsToInput(d.prices[pr]?.ANUAL),
       };
     }
     setPlans(p);
     setTrial(String(d.trialDays));
+    if (d.rotas) setRotas({ name: d.rotas.name, price: centsToInput(d.rotas.priceCents), visible: d.rotas.visible, trial: String(d.rotas.trialDays) });
     if (d.promo) setPromo({ enabled: d.promo.enabled, codigo: d.promo.codigo, nome: d.promo.nome, ate: isoToBrt(d.promo.ate), faixa: d.promo.faixa, precos: { MCKBOT: centsToInput(d.promo.precos.MCKBOT), MCKMENSAGEM: centsToInput(d.promo.precos.MCKMENSAGEM), COMBO: centsToInput(d.promo.precos.COMBO) } });
     if (d.introOffer) setIntro({ enabled: d.introOffer.enabled, price: centsToInput(d.introOffer.priceCents), months: String(d.introOffer.months) });
   }, [state.data]);
@@ -561,8 +648,14 @@ function PlatformSettingsForm() {
       promoPrecos[pr] = v;
     }
     if (promo.enabled && !promo.ate) { setError('Promoção do 1º mês: informe até quando ela vale.'); return; }
+    const rotasPreco = parseBRL(rotas.price);
+    const rotasTrial = Number(rotas.trial);
+    if (!rotas.name.trim()) { setError('MCK ROTAS: informe o nome.'); return; }
+    if (rotasPreco === null) { setError('MCK ROTAS: preço por veículo inválido. Use, por exemplo, 39,90.'); return; }
+    if (!Number.isInteger(rotasTrial) || rotasTrial < 0 || rotasTrial > 365) { setError('MCK ROTAS: dias de teste deve ser um número inteiro entre 0 e 365.'); return; }
     const body: Record<string, unknown> = { prices, plans: outPlans, trialDays: td, introOffer: { enabled: intro.enabled, priceCents: introPrice, months: introMonths },
-      promo: { enabled: promo.enabled, codigo: promo.codigo.trim().toUpperCase(), nome: promo.nome.trim(), ate: brtToIso(promo.ate), faixa: promo.faixa.trim(), precos: promoPrecos } };
+      promo: { enabled: promo.enabled, codigo: promo.codigo.trim().toUpperCase(), nome: promo.nome.trim(), ate: brtToIso(promo.ate), faixa: promo.faixa.trim(), precos: promoPrecos },
+      rotas: { name: rotas.name.trim(), priceCents: rotasPreco, visible: rotas.visible, trialDays: rotasTrial } };
     if (clearSecret) body.mpWebhookSecret = null;
     else if (secret.trim()) body.mpWebhookSecret = secret.trim();
     // Tirar o MCK ERP de um plano com assinantes corta o ERP deles: pede confirmação (Modal, sem window.confirm).
@@ -636,6 +729,21 @@ function PlatformSettingsForm() {
             })}
           </div>
           <p className="small muted" style={{ margin: 0 }}>Os novos preços valem para os próximos pagamentos; pagamentos já aprovados não mudam. Preço 0 deixa aquele ciclo fora de venda. Os códigos dos planos não mudam, então assinaturas, cupons e pagamentos continuam funcionando.</p>
+        </div>
+        <div className="card stack" data-testid="produto-rotas">
+          <div className="row between" style={{ flexWrap: 'wrap', gap: 6 }}>
+            <h2 style={{ margin: 0 }}>MCK ROTAS (produto próprio)</h2>
+            <label className="row small" style={{ gap: 6 }}>
+              <input type="checkbox" checked={rotas.visible} onChange={(e) => setRotas({ ...rotas, visible: e.target.checked })} aria-label="MCK ROTAS visível para venda" />
+              Visível para venda
+            </label>
+          </div>
+          <p className="small muted" style={{ margin: 0 }}>Cobrança por veículo ativo: valor do mês = veículos ativos × preço por veículo. Cadastro próprio em /rotas/cadastro com teste grátis sem cartão. Fora de venda: some para novos clientes; quem já pagou continua renovando.</p>
+          <div className="grid g3" style={{ gap: 8 }}>
+            <Field label="Nome"><input value={rotas.name} maxLength={80} onChange={(e) => setRotas({ ...rotas, name: e.target.value })} /></Field>
+            <Field label="Preço por veículo ativo / mês (R$)"><input inputMode="decimal" aria-label="Preço por veículo do MCK ROTAS" value={rotas.price} onChange={(e) => setRotas({ ...rotas, price: e.target.value })} /></Field>
+            <Field label="Dias de teste grátis"><input type="number" min={0} max={365} aria-label="Dias de teste do MCK ROTAS" value={rotas.trial} onChange={(e) => setRotas({ ...rotas, trial: e.target.value })} /></Field>
+          </div>
         </div>
         <div className="card stack" data-testid="promo-primeiro-mes">
           <div className="row between" style={{ flexWrap: 'wrap', gap: 6 }}>
@@ -1258,7 +1366,8 @@ export default function Master() {
             ))}
           </div>
           {tab === 'geral' && <Overview />}
-          {tab === 'clientes' && <Clients />}
+          {tab === 'clientes' && <Empresas />}
+          {tab === 'uso' && <Clients />}
           {tab === 'vencimentos' && <Renewals />}
           {tab === 'pagamentos' && <Payments />}
           {tab === 'atividades' && <Activity />}

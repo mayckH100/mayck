@@ -6,7 +6,7 @@ import { Field } from '../ui';
 import { storedReferral } from '../billing';
 import { maskDocumento, maskCelular, isValidDocumento, isValidCelular, onlyDigits, normalizeDocumento } from '../lib/documento';
 
-type App = 'mckbot' | 'mensagem';
+type App = 'mckbot' | 'mensagem' | 'rotas';
 interface Pending { signupToken: string; email: string; message: string; resendInSec: number }
 
 /**
@@ -48,7 +48,7 @@ export function SignupFlow({ app, Brand, notices, onDone }: { app: App; Brand: (
       <Field label="Senha" hint="Mínimo de 8 caracteres"><input type="password" required minLength={8} value={f.password} onChange={set('password')} autoComplete="new-password" /></Field>
       <Field label="Nome da empresa"><input required minLength={2} value={f.orgName} onChange={set('orgName')} /></Field>
       <button className="btn primary" disabled={busy}>{busy ? 'Enviando código…' : 'Continuar'}</button>
-      <p className="small muted" style={{ textAlign: 'center' }}>Já tem conta? <Link to="/login">Entrar</Link></p>
+      <p className="small muted" style={{ textAlign: 'center' }}>Já tem conta? <Link to={app === 'rotas' ? '/rotas/login' : '/login'}>Entrar</Link></p>
     </form>
   );
 }

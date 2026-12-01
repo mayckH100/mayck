@@ -14,7 +14,11 @@ export default function Profile() {
   const { busy, run } = useAction();
   return (
     <>
-      <div className="page-head"><div><h1>Perfil e conta</h1><p className="muted">Seus dados, segurança e dados da organização.</p></div></div>
+      <div className="page-head">
+        <div><h1>Perfil e conta</h1><p className="muted">Seus dados, segurança e dados da organização.</p></div>
+        {/* v1.62.0: Painel Master central (fora dos apps): link discreto, só para o superadmin. */}
+        {me?.isSuperAdmin && <Link to="/master" className="small muted" data-testid="link-master" style={{ alignSelf: 'center' }}>Painel Master ↗</Link>}
+      </div>
       <div className="grid g2">
         <form className="card stack" onSubmit={async (e) => { e.preventDefault(); if (await run(() => patch('/profile', { name, phone }), 'Dados salvos')) refresh(); }}>
           <h2>Dados pessoais</h2>
