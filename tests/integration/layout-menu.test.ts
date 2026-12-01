@@ -15,7 +15,7 @@ describe('Personalizar menu (v1.61.0)', () => {
     expect((await owner.get('/api/auth/me')).body.org.layoutMenu).toEqual({ ocultar: { 'app:bot': ['funcionarios'], 'erp:/erp/bi': ['gestores', 'funcionarios'] } });
   });
   it('recusa esconder todos os apps', async () => {
-    const r = await owner.patch('/api/org', { layoutMenu: { ocultar: { 'app:erp': ['gestores'], 'app:bot': ['gestores'], 'app:msg': ['gestores'] } } });
+    const r = await owner.patch('/api/org', { layoutMenu: { ocultar: { 'app:erp': ['gestores'], 'app:rotas': ['gestores'], 'app:bot': ['gestores'], 'app:msg': ['gestores'] } } });
     expect(r.status).toBe(400);
     expect(r.body.error).toContain('pelo menos um app');
   });
