@@ -3,6 +3,8 @@
  * Parcelamento simples: valor total + quantidade de parcelas + 1º vencimento → prévia com valor e data de cada parcela,
  * editável antes de salvar. Se a soma editada não bater com o total, a tela avisa e não deixa salvar
  * (com um botão para usar a soma como novo total ou refazer as parcelas).
+ * v1.62.0 (pedido do cliente): "Informar: Valor total | Valor da parcela". No modo parcela, o usuário digita o valor de
+ * cada parcela e a quantidade; o total (parcela × quantidade) é calculado e todas as parcelas saem iguais.
  */
 import { useMemo, useState } from 'react';
 import { post } from '../../api';
@@ -33,15 +35,18 @@ export default function NovoTitulo({ tipo, onClose, onDone }: { tipo: 'RECEBER' 
   const tipos = useApi<TipoConta[]>(tipo === 'PAGAR' ? '/erp/financeiro/tipos-conta' : null);
   const { can } = useAuth(); const gestor = can('OWNER', 'ADMIN');
   const tipoCat = tipo === 'RECEBER' ? 'RECEITA' : 'DESPESA';
-  const [f, setF] = useState({ parceiro: null as any, descricao: '', valor: '', venc: hojeIso(), qtd: '1', intervalo: 'MENSAL' as 'MENSAL' | 'DIAS', dias: '30', categoriaId: '', natureza: 'FORNECEDOR' });
+  const [f, setF] = useState({ parceiro: null as any, descricao: '', modo: 'TOTAL' as 'TOTAL' | 'PARCELA', valorParcela: '', valor: '', venc: hojeIso(), qtd: '1', intervalo: 'MENSAL' as 'MENSAL' | 'DIAS', dias: '30', categoriaId: '', natureza: 'FORNECEDOR' });
   const [linhas, setLinhas] = useState<Linha[] | null>(null); // null = prévia automática; lista = parcelas editadas à mão
   const [criando, setCriando] = useState<null | 'cat' | 'sub' | 'tipo'>(null);
   const { busy, run } = useAction();
 
   /** Muda um campo que define as parcelas: a prévia volta a ser calculada automaticamente. */
   const base = (p: Partial<typeof f>) => { setF({ ...f, ...p }); setLinhas(null); };
-  const totalCents = toCents(f.valor);
   const qtd = Math.min(MAX_PARCELAS, Math.max(1, Math.floor(Number(f.qtd)) || 1));
+  const porParcela = f.modo === 'PARCELA';
+  const parcelaCents = toCents(f.valorParcela);
+  const totalCents = porParcela ? parcelaCents * qtd : toCents(f.valor);
+  // No modo parcela, o total é múltiplo exato da parcela: gerarParcelas divide igual e todas saem com o valor digitado.
   const auto = useMemo<Linha[]>(() => (totalCents > 0 && isoValida(f.venc)
     ? gerarParcelas(totalCents, qtd, f.venc, f.intervalo === 'DIAS' ? { tipo: 'DIAS', dias: Math.max(1, Number(f.dias) || 30) } : { tipo: 'MENSAL' }).map((p) => ({ venc: p.vencimento, valor: fromCents(p.valorCents) }))
     : []), [totalCents, qtd, f.venc, f.intervalo, f.dias]);
@@ -82,8 +87,18 @@ export default function NovoTitulo({ tipo, onClose, onDone }: { tipo: 'RECEBER' 
 
         <Field label="Descrição"><input value={f.descricao} onChange={(e) => setF({ ...f, descricao: e.target.value })} placeholder={exemploDescricao(tipo, f.natureza, tipoProprio?.nome ?? null, f.venc)} /></Field>
 
+        <div className="row" role="radiogroup" aria-label="Informar" style={{ gap: 6 }}>
+          <span className="small" style={{ fontWeight: 600, color: '#33433e' }}>Informar:</span>
+          {([['TOTAL', 'Valor total'], ['PARCELA', 'Valor da parcela']] as const).map(([m, rot]) => (
+            <button key={m} type="button" role="radio" aria-checked={f.modo === m} className={`btn sm ${f.modo === m ? 'primary' : ''}`}
+              onClick={() => { if (f.modo === m) return; base(m === 'PARCELA' ? { modo: m, valorParcela: f.valorParcela || (totalCents > 0 ? fromCents(Math.round(totalCents / qtd)) : '') } : { modo: m, valor: totalCents > 0 ? fromCents(totalCents) : f.valor }); }}>{rot}</button>
+          ))}
+        </div>
+
         <div className="grid g2" style={{ gap: 12 }}>
-          <Field label="Valor total (R$)"><input value={f.valor} onChange={(e) => base({ valor: e.target.value })} inputMode="decimal" placeholder="0,00" /></Field>
+          {porParcela
+            ? <Field label="Valor da parcela (R$)"><input value={f.valorParcela} onChange={(e) => base({ valorParcela: e.target.value })} inputMode="decimal" placeholder="0,00" /></Field>
+            : <Field label="Valor total (R$)"><input value={f.valor} onChange={(e) => base({ valor: e.target.value })} inputMode="decimal" placeholder="0,00" /></Field>}
           <Field label="1º vencimento"><input type="date" value={f.venc} onChange={(e) => base({ venc: e.target.value })} /></Field>
         </div>
 
@@ -104,6 +119,10 @@ export default function NovoTitulo({ tipo, onClose, onDone }: { tipo: 'RECEBER' 
           </div>}
         </div>
 
+        {porParcela && parcelaCents > 0 && <div className="card" data-testid="total-parcelado" style={{ padding: 10, background: 'var(--info-soft, #eef4ff)' }}>
+          <strong>Total: {brl(totalCents)}</strong> <span className="small muted">({qtd} × {brl(parcelaCents)})</span>
+        </div>}
+
         {lista.length > 0 && <div className="card" style={{ padding: 10, display: 'grid', gap: 6 }}>
           <div className="row between"><strong className="small">{lista.length === 1 ? 'Parcela' : `Parcelas (${lista.length})`}</strong>{linhas && <button type="button" className="btn ghost sm" onClick={() => setLinhas(null)}>Refazer parcelas</button>}</div>
           {lista.length > 1 && !linhas && <span className="small muted">Toque na data ou no valor para ajustar uma parcela.</span>}
@@ -120,7 +139,7 @@ export default function NovoTitulo({ tipo, onClose, onDone }: { tipo: 'RECEBER' 
               ? <span>A soma das parcelas é {brl(conf.somaCents)}, mas o valor total é {brl(totalCents)} ({conf.diferencaCents > 0 ? `faltam ${brl(conf.diferencaCents)}` : `passou ${brl(-conf.diferencaCents)}`}). Ajuste as parcelas para salvar.</span>
               : <span>{conf.erro}</span>}
             {conf.diferencaCents !== 0 && conf.somaCents > 0 && <div className="row">
-              <button type="button" className="btn sm" onClick={() => setF({ ...f, valor: fromCents(conf.somaCents) })}>Usar {brl(conf.somaCents)} como valor total</button>
+              <button type="button" className="btn sm" onClick={() => setF({ ...f, modo: 'TOTAL', valor: fromCents(conf.somaCents) })}>Usar {brl(conf.somaCents)} como valor total</button>
               <button type="button" className="btn ghost sm" onClick={() => setLinhas(null)}>Refazer parcelas</button>
             </div>}
           </div>}
