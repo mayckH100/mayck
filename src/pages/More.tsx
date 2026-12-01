@@ -6,6 +6,7 @@ import { importBackup } from '../lib/backup';
 import { downloadBackup } from '../lib/download';
 import { ConfirmDialog, Field, Modal, toast } from '../components/ui';
 import { ListRow } from '../components/ListRow';
+import { InstallButton } from '../components/InstallButton';
 import { addIncomeType, deleteIncomeType, FALLBACK_TYPE, renameIncomeType } from '../lib/incomeTypes';
 import type { IncomeType } from '../lib/db';
 
@@ -81,6 +82,8 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
       <div className="list-group">
         <ListRow icon="🚀" tone="highlight" title="Em breve" subtitle="Seus dados na nuvem, boletos automáticos (DDA / Open Finance) e pendências no CPF" onClick={onComingSoon} />
       </div>
+
+      <InstallButton variant="row" />
 
       <div className="card about">
         <h3 className="card-title">Sobre</h3>

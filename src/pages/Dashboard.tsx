@@ -14,6 +14,7 @@ import { InstallmentRow, usePaymentCounts } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
 import { LimitCard } from '../components/LimitCard';
+import { InstallButton } from '../components/InstallButton';
 
 const compact = (cents: number) =>
   (cents / 100).toLocaleString('pt-BR', { notation: 'compact', maximumFractionDigits: 1 });
@@ -47,6 +48,7 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
 
   return (
     <section className="page">
+      <InstallButton />
       <header className="hero">
         <div>
           <p className="hero-kicker">Saldo previsto em {monthLabel(months[0])}</p>

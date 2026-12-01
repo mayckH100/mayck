@@ -368,3 +368,8 @@ details summary { cursor: pointer; margin: .4rem 0; }
 .total-line small { display: block; color: var(--muted); font-size: .8rem; }
 .link-discreet { background: none; border: 0; padding: 0; color: var(--muted); font-size: .8rem; text-decoration: underline; cursor: pointer; margin: -.3rem 0 .7rem; }
 a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
+
+/* 2.2.3: botão Instalar o app */
+.install-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
+.install-card p { margin: 4px 0 0; }
+.steps { padding-left: 20px; line-height: 1.6; }

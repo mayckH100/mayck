@@ -1,5 +1,9 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.2.3 — 01/12/2026
+
+- **Instalar o app**: botão "📲 Instalar o app" no Início (cartão) e em Mais. No Android/Chrome abre o convite nativo de instalação (`beforeinstallprompt`, capturado em `main.tsx`); sem convite ou no iPhone, mostra o passo a passo. Some quando o app já está instalado.
+
 ## 2.2.2 — 01/12/2026
 
 - **Pagamento lento** (ficava em "Salvando…" no celular com contas grandes, ex.: 250 + 48 parcelas): cada linha de parcela fazia a própria consulta de comprovantes no IndexedDB, e cada pagamento disparava centenas de consultas. Agora há uma consulta única (`usePaymentCounts`) e o diálogo fecha logo após gravar, sem nova leitura.

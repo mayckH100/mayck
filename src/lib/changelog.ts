@@ -2,10 +2,19 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.2.2';
+export const APP_VERSION = '2.2.3';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.2.3',
+    data: '2026-12-01',
+    titulo: 'Instale o app no celular',
+    itens: [
+      'Novo botão "Instalar o app" no Início e em Mais: o Kofre ganha ícone na tela do celular e abre como aplicativo.',
+      'No iPhone, o botão mostra o passo a passo pelo Safari.',
+    ],
+  },
   {
     versao: '2.2.2',
     data: '2026-12-01',

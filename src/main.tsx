@@ -4,6 +4,13 @@ import App from './App';
 import { AuthGate } from './auth/AuthGate';
 import './styles.css';
 
+// Guarda o convite de instalação do Chrome (chega cedo, antes das telas montarem) para o botão "Instalar o app".
+window.addEventListener('beforeinstallprompt', (e) => {
+  e.preventDefault();
+  (window as any).__kofreInstall = e;
+  window.dispatchEvent(new Event('kofre-installable'));
+});
+
 ReactDOM.createRoot(document.getElementById('root')!).render(
   <React.StrictMode>
     <AuthGate>
