@@ -1,5 +1,10 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.2.2 — 01/12/2026
+
+- **Pagamento lento** (ficava em "Salvando…" no celular com contas grandes, ex.: 250 + 48 parcelas): cada linha de parcela fazia a própria consulta de comprovantes no IndexedDB, e cada pagamento disparava centenas de consultas. Agora há uma consulta única (`usePaymentCounts`) e o diálogo fecha logo após gravar, sem nova leitura.
+- Contas grandes mostram 24 parcelas por vez (em aberto primeiro) com "Mostrar mais parcelas".
+
 ## 2.2.1 — 01/12/2026
 
 - **Nº de parcelas**: o campo virou texto numérico com estado próprio. Antes, apagar o campo voltava para 1, e digitar "250" virava "1250", que era limitado a 420. Agora é possível apagar e digitar livremente, e o valor é validado ao sair do campo (1 a 600).

@@ -17,9 +17,8 @@ export function statusText(dueDate: string, today: string) {
 const STATUS_LABEL = { aberta: 'Em aberto', parcial: 'Parcial', paga: 'Paga' } as const;
 
 /** Parcela com status (Em aberto / Parcial / Paga) e sempre os 3 botões: Pagar, Pago parcial e Comprovantes (N). */
-export function InstallmentRow({ it, showDescription = true }: { it: Installment; showDescription?: boolean }) {
+export function InstallmentRow({ it, showDescription = true, count = 0 }: { it: Installment; showDescription?: boolean; count?: number }) {
   const { pay, payPartial, viewPayments } = useActions();
-  const count = useLiveQuery(() => db.payments.where('installmentId').equals(it.id!).count(), [it.id, it.paidCents, it.paid]) ?? 0;
   const today = todayISO();
   const status = installmentStatus(it);
   const st = status === 'paga' ? 'paga' : dueStatus(it.dueDate, today);
@@ -58,4 +57,12 @@ export function InstallmentRow({ it, showDescription = true }: { it: Installment
       </div>
     </li>
   );
+}
+
+/** Uma única consulta com a quantidade de pagamentos por parcela (em vez de uma consulta por linha, que travava listas grandes). */
+export function usePaymentCounts(): Map<number, number> {
+  const keys = useLiveQuery(() => db.payments.orderBy('installmentId').keys(), []) as number[] | undefined;
+  const m = new Map<number, number>();
+  for (const k of keys ?? []) m.set(k, (m.get(k) ?? 0) + 1);
+  return m;
 }

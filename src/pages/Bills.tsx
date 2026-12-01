@@ -2,7 +2,7 @@ import { useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Bill } from '../lib/db';
 import { formatBRL } from '../lib/money';
-import { InstallmentRow } from '../components/InstallmentRow';
+import { InstallmentRow, usePaymentCounts } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
 import { Chevron } from '../components/ListRow';
@@ -10,16 +10,26 @@ import { EditBill } from './NewBill';
 import { billStatus, billTotals, installmentStatus, planLabel } from '../lib/payments';
 
 type Filter = 'aberto' | 'pagas' | 'todas';
+/** Parcelas mostradas por vez (contas com 250+ parcelas ficam leves no celular). */
+const PAGE = 24;
 
 export function Bills() {
   const { newBill } = useActions();
   const [filter, setFilter] = useState<Filter>('aberto');
   const [open, setOpen] = useState<number | null>(null);
   const [editing, setEditing] = useState<number | null>(null);
+  const [limit, setLimit] = useState(PAGE);
+  const counts = usePaymentCounts();
   const bills = useLiveQuery(() => db.bills.orderBy('createdAt').reverse().toArray(), []);
   const installments = useLiveQuery(() => db.installments.orderBy('dueDate').toArray(), []);
   if (!bills || !installments) return null;
 
+  /** Primeiro as parcelas em aberto/parciais (na ordem de vencimento), depois as pagas; só até o limite. */
+  const shown = (its: typeof installments) => {
+    const pend = its.filter((i) => installmentStatus(i) !== 'paga');
+    const pagas = its.filter((i) => installmentStatus(i) === 'paga');
+    return [...pend, ...pagas].slice(0, limit);
+  };
   const byBill = (b: Bill) => installments.filter((i) => i.billId === b.id);
   const visible = bills.filter((b) => {
     const its = byBill(b);
@@ -66,7 +76,7 @@ export function Bills() {
               <Chevron />
             </button>
             <div className="progress"><div style={{ width: `${total ? (pago / total) * 100 : 0}%` }} /></div>
-            <button className="bill-toggle" onClick={() => setOpen(isOpen ? null : b.id!)} aria-expanded={isOpen}>
+            <button className="bill-toggle" onClick={() => { setOpen(isOpen ? null : b.id!); setLimit(PAGE); }} aria-expanded={isOpen}>
               <span>{isOpen ? 'Ocultar parcelas' : its.length > 1 ? `Ver ${its.length} parcelas e pagar` : 'Ver parcela e pagar'}</span>
               <span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
             </button>
@@ -77,8 +87,13 @@ export function Bills() {
                   <div className="row between"><span>Pago <strong className="pos">{formatBRL(pago)}</strong></span><span>Falta <strong className={remaining ? 'neg' : 'pos'}>{formatBRL(remaining)}</strong></span></div>
                 </div>
                 <ul className="list">
-                  {its.map((it) => <InstallmentRow key={it.id} it={it} showDescription={false} />)}
+                  {shown(its).map((it) => <InstallmentRow key={it.id} it={it} showDescription={false} count={counts.get(it.id!) ?? 0} />)}
                 </ul>
+                {its.length > limit && (
+                  <button className="btn block outline" onClick={() => setLimit(limit + PAGE)}>
+                    Mostrar mais parcelas ({its.length - limit} restantes)
+                  </button>
+                )}
                 {b.boletoLine && <p className="mono small">Linha: {b.boletoLine}</p>}
               </>
             )}

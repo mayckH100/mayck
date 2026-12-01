@@ -40,14 +40,15 @@ export function PayDialog({ installment, mode = 'total', onClose }: { installmen
     if (overLimit) return setError(`O valor passa do que falta pagar (${formatBRL(resto)}).`);
     setBusy(true);
     try {
-      if (parcial) await addPayment(it.id!, { amountCents: amount!, date, file });
+      const valor = parcial ? amount! : resto;
+      if (parcial) await addPayment(it.id!, { amountCents: valor, date, file });
       else await payRemaining(it.id!, { date, file });
-      const after = await db.installments.get(it.id!);
-      toast(after?.paid ? 'Parcela paga ✔' : `Pagamento parcial registrado · falta ${formatBRL(after ? remainingCents(after) : 0)}`);
+      // Fecha na hora, sem nova leitura do banco (a tela se atualiza sozinha em seguida).
       onClose();
+      const falta = resto - valor;
+      toast(falta <= 0 ? 'Parcela paga ✔' : `Pagamento parcial registrado · falta ${formatBRL(falta)}`);
     } catch (e: any) {
       setError(e.message || 'Não foi possível salvar.');
-    } finally {
       setBusy(false);
     }
   };

@@ -10,7 +10,7 @@ import { IncomeForm } from './Incomes';
 import { Chevron } from '../components/ListRow';
 import { useState } from 'react';
 import type { Income } from '../lib/db';
-import { InstallmentRow } from '../components/InstallmentRow';
+import { InstallmentRow, usePaymentCounts } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
 import { LimitCard } from '../components/LimitCard';
@@ -24,6 +24,7 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
   const incomes = useLiveQuery(() => db.incomes.toArray(), []);
   const receipts = useLiveQuery(() => db.incomeReceipts.toArray(), []);
   const installments = useLiveQuery(() => db.installments.toArray(), []);
+  const counts = usePaymentCounts();
   if (!incomes || !receipts || !installments) return null;
 
   const today = todayISO();
@@ -110,7 +111,7 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
         </div>
         {overdue.length > 0 && <p className="warn">⚠ {overdue.length} conta(s) vencida(s).</p>}
         {upcoming.length === 0 ? <Empty>Nada vencendo nos próximos 30 dias. 🎉</Empty> : (
-          <ul className="list">{upcoming.map((it) => <InstallmentRow key={it.id} it={it} />)}</ul>
+          <ul className="list">{upcoming.map((it) => <InstallmentRow key={it.id} it={it} count={counts.get(it.id!) ?? 0} />)}</ul>
         )}
       </div>
 
