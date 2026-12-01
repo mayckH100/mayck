@@ -334,7 +334,10 @@ function QrTab({ channel, onConnected }: { channel: any; onConnected: (r: any) =
             <button className="btn primary" onClick={restart}>Gerar novo QR code</button>
           </div>
         ) : (
-          <span className="muted small">{status === 'CONNECTING' ? 'Conectando ao WhatsApp…' : 'Gerando QR code…'}</span>
+          <div className="stack" style={{ alignItems: 'center' }}>
+            <span className="muted small">{status === 'CONNECTING' || status === 'ERROR' ? 'Conectando ao WhatsApp…' : 'Gerando QR code…'}</span>
+            {(status === 'CONNECTING' || status === 'ERROR') && info?.lastError && <div className="alert warn small">{info.lastError}</div>}
+          </div>
         )}
       </div>
       <p className="small muted">O QR code muda sozinho a cada poucos segundos — é normal. Depois de ler, aguarde alguns segundos até aparecer "Conectado". Sem câmera ou lendo pelo próprio celular? Use a aba <strong>Código pelo número</strong>.</p>
