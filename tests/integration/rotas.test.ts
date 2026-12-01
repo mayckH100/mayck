@@ -134,6 +134,9 @@ describe('MCK ROTAS v1.63.0: ordenar pela mais próxima', () => {
       const o = (await dono.post(`${B}/rotas/${r.id}/ordem`, { ids: ordem })).body;
       expect(o.paradas.map((p: any) => p.nome)).toEqual(['Avulsa', 'Longe', 'Sem mapa']);
       await dono.post(`${B}/rotas/${r.id}/iniciar`, { hodometro: 1 });
+      // v1.63.1: em andamento, o gestor reordena as pendentes; rota encerrada, não
+      expect((await dono.post(`${B}/rotas/${r.id}/ordem`, { ids: ordem })).status).toBe(200);
+      await dono.post(`${B}/rotas/${r.id}/concluir`, { hodometro: 2 });
       expect((await dono.post(`${B}/rotas/${r.id}/ordem`, { ids: ordem })).status).toBe(400);
     } finally { geoTeste.fetch = null; }
   });
@@ -213,5 +216,109 @@ describe('MCK ROTAS v1.63.0: NF e canhoto', () => {
     // outra empresa não vê as fotos
     const outra = await registerClient({ app: 'rotas' });
     expect((await outra.get(`${B}/rotas/${r.id}/paradas/${pid}/fotos`)).status).toBe(404);
+  });
+});
+
+/** v1.63.1 — editar, adicionar, remover e reordenar paradas com a rota em andamento. */
+describe('MCK ROTAS v1.63.1: paradas com a rota em andamento', () => {
+  const auditoria = async (orgId: string, action: string) => {
+    for (let i = 0; i < 20; i++) { const l = await prisma.auditLog.findMany({ where: { orgId, action } }); if (l.length) return l; await new Promise((ok) => setTimeout(ok, 50)); }
+    return [];
+  };
+  it('edita parada pendente (gestor e motorista), refaz o mapa, registra na auditoria e trava as registradas', async () => {
+    const { geoTeste } = await import('../../server/rotas/geocodificar.js');
+    geoTeste.fetch = (url) => Promise.resolve({ ok: true, json: () => Promise.resolve(decodeURIComponent(url).includes('Rua Certa') ? [{ lat: '-23.55', lon: '-46.64' }] : []) });
+    try {
+      const dono = await registerClient({ app: 'rotas' });
+      const func = await registerClient();
+      await prisma.membership.create({ data: { userId: func.me.user.id, orgId: dono.me.org.id, role: 'AGENT', modules: JSON.stringify(['rotas']) } });
+      const sw = await func.post('/api/auth/switch-org', { orgId: dono.me.org.id });
+      if (sw.body.csrfToken) func.csrf = sw.body.csrfToken;
+      const mot = (await dono.post(`${B}/motoristas`, { nome: 'Rafa', userId: func.me.user.id })).body;
+      const r = (await dono.post(`${B}/rotas`, { data: '2026-12-01', motoristaId: mot.id, paradas: [
+        { tipo: 'COLETA', nome: 'Depósito', endereco: 'Rua Zero, 1' },
+        { tipo: 'ENTREGA', nome: 'Cliente A', endereco: 'Rua Errada, 9' },
+        { tipo: 'ENTREGA', nome: 'Rua Itapetininga 144' },
+      ] })).body;
+      const [p1, p2, p3] = r.paradas;
+      // antes de iniciar, a edição avulsa também funciona; a validação vale
+      expect((await dono.put(`${B}/rotas/${r.id}/paradas/${p2.id}`, { nome: '', endereco: '' })).status).toBe(400);
+      expect((await func.post(`${B}/rotas/${r.id}/iniciar`, { hodometro: 100 })).body.status).toBe('EM_ANDAMENTO');
+      expect((await func.post(`${B}/rotas/${r.id}/paradas/${p1.id}/registrar`, { status: 'FEITA' })).status).toBe(200);
+      // gestor corrige o endereço da parada 2: geocodifica de novo
+      const e = await dono.put(`${B}/rotas/${r.id}/paradas/${p2.id}`, { endereco: 'Rua Certa, 50', cidade: 'São Paulo', uf: 'sp', cep: '01020-000', observacao: 'doca 3', tipo: 'PARADA' });
+      expect(e.status).toBe(200);
+      expect(e.body.paradas[1]).toMatchObject({ endereco: 'Rua Certa, 50', cidade: 'São Paulo', uf: 'SP', cep: '01020-000', observacao: 'doca 3', tipo: 'PARADA', lat: -23.55, lng: -46.64, status: 'PENDENTE' });
+      // motorista também corrige (rota dele), inclusive pausada; endereço sem mapa não quebra
+      expect((await func.post(`${B}/rotas/${r.id}/pausar`)).body.status).toBe('PAUSADA');
+      const m = await func.put(`${B}/rotas/${r.id}/paradas/${p3.id}`, { nome: 'Loja Centro', endereco: 'Rua Itapetininga, 144', cidade: 'São Paulo' });
+      expect(m.status).toBe(200);
+      expect(m.body.paradas[2]).toMatchObject({ nome: 'Loja Centro', endereco: 'Rua Itapetininga, 144', lat: null });
+      // parada já registrada fica travada; outra empresa e parada inexistente não passam
+      expect((await dono.put(`${B}/rotas/${r.id}/paradas/${p1.id}`, { nome: 'X' })).status).toBe(400);
+      expect((await dono.put(`${B}/rotas/${r.id}/paradas/nao-existe`, { nome: 'X' })).status).toBe(404);
+      const outra = await registerClient({ app: 'rotas' });
+      expect((await outra.put(`${B}/rotas/${r.id}/paradas/${p2.id}`, { nome: 'X' })).status).toBe(404);
+      // Local (CNPJ): liga a um Local de outra empresa não; por CNPJ cria o Local e liga
+      const alheio = (await outra.post(`${B}/locais`, { nome: 'Alheio', endereco: 'Rua K, 1' })).body;
+      expect((await dono.put(`${B}/rotas/${r.id}/paradas/${p3.id}`, { localId: alheio.id })).status).toBe(400);
+      expect((await dono.put(`${B}/rotas/${r.id}/paradas/${p3.id}`, { cnpj: '123' })).status).toBe(400);
+      const c = (await dono.put(`${B}/rotas/${r.id}/paradas/${p3.id}`, { cnpj: '11.222.333/0001-81' })).body;
+      const local = (await dono.get(`${B}/locais`)).body.find((l: any) => l.id === c.paradas[2].localId);
+      expect(local).toMatchObject({ cnpj: '11222333000181', nome: 'Loja Centro' });
+      expect(c.paradas[2].localCnpj).toBe('11222333000181');
+      // auditoria: quem alterou e o que mudou
+      const logs = await auditoria(dono.me.org.id, 'erp.rotas.parada.editar');
+      expect(logs.length).toBeGreaterThanOrEqual(3);
+      const doMotorista = logs.find((l) => l.userId === func.me.user.id && l.entityId === p3.id);
+      expect(JSON.parse(doMotorista!.meta).depois.campos).toEqual(expect.arrayContaining(['nome', 'endereco', 'cidade']));
+      // concluída: nada muda
+      await func.post(`${B}/rotas/${r.id}/iniciar`, {});
+      await func.post(`${B}/rotas/${r.id}/concluir`, { hodometro: 120 });
+      expect((await dono.put(`${B}/rotas/${r.id}/paradas/${p2.id}`, { nome: 'X' })).status).toBe(400);
+      expect((await dono.post(`${B}/rotas/${r.id}/paradas`, { tipo: 'ENTREGA', nome: 'Nova' })).status).toBe(400);
+    } finally { geoTeste.fetch = null; }
+  });
+
+  it('gestor adiciona, remove e reordena pendentes; motorista não', async () => {
+    const dono = await registerClient({ app: 'rotas' });
+    const func = await registerClient();
+    await prisma.membership.create({ data: { userId: func.me.user.id, orgId: dono.me.org.id, role: 'AGENT', modules: JSON.stringify(['rotas']) } });
+    const sw = await func.post('/api/auth/switch-org', { orgId: dono.me.org.id });
+    if (sw.body.csrfToken) func.csrf = sw.body.csrfToken;
+    const mot = (await dono.post(`${B}/motoristas`, { nome: 'Rafa', userId: func.me.user.id })).body;
+    const loja = (await dono.post(`${B}/locais`, { nome: 'Loja L', endereco: 'Rua L, 5', cidade: 'Osasco', uf: 'SP' })).body;
+    const r = (await dono.post(`${B}/rotas`, { data: '2026-12-01', motoristaId: mot.id, paradas: ['A', 'B', 'C', 'D'].map((n) => ({ tipo: 'ENTREGA', nome: n, endereco: `Rua ${n}, 1` })) })).body;
+    const id = (n: string, rr: any) => rr.paradas.find((p: any) => p.nome === n).id;
+    await dono.post(`${B}/rotas/${r.id}/iniciar`, { hodometro: 1 });
+    await dono.post(`${B}/rotas/${r.id}/paradas/${id('B', r)}/registrar`, { status: 'FEITA' });
+    // adicionar (gestor): vai para o fim; com Local herda nome/endereço
+    expect((await func.post(`${B}/rotas/${r.id}/paradas`, { tipo: 'ENTREGA', nome: 'X' })).status).toBe(403);
+    expect((await dono.post(`${B}/rotas/${r.id}/paradas`, { tipo: 'ENTREGA' })).status).toBe(400);
+    const a = await dono.post(`${B}/rotas/${r.id}/paradas`, { tipo: 'COLETA', localId: loja.id });
+    expect(a.status).toBe(201);
+    expect(a.body.paradas.at(-1)).toMatchObject({ seq: 5, nome: 'Loja L', endereco: 'Rua L, 5, Osasco, SP', status: 'PENDENTE' });
+    // reordenar só as pendentes, nas mesmas posições; B (feita) não sai do lugar
+    const pend = ['E', 'D', 'C', 'A'].map((n) => (n === 'E' ? id('Loja L', a.body) : id(n, a.body)));
+    expect((await func.post(`${B}/rotas/${r.id}/ordem`, { ids: pend })).status).toBe(403);
+    expect((await dono.post(`${B}/rotas/${r.id}/ordem`, { ids: [...pend, id('B', a.body)] })).status).toBe(400); // inclui registrada
+    const o = (await dono.post(`${B}/rotas/${r.id}/ordem`, { ids: pend })).body;
+    expect(o.paradas.map((p: any) => `${p.seq}${p.nome}`)).toEqual(['1Loja L', '2B', '3D', '4C', '5A']);
+    // remover (gestor, só pendente): as seguintes sobem
+    expect((await func.del(`${B}/rotas/${r.id}/paradas/${id('C', o)}`)).status).toBe(403);
+    expect((await dono.del(`${B}/rotas/${r.id}/paradas/${id('B', o)}`)).status).toBe(400);
+    const d = (await dono.del(`${B}/rotas/${r.id}/paradas/${id('D', o)}`)).body;
+    expect(d.paradas.map((p: any) => `${p.seq}${p.nome}`)).toEqual(['1Loja L', '2B', '3C', '4A']);
+    expect((await prisma.auditLog.count({ where: { orgId: dono.me.org.id, action: { in: ['erp.rotas.parada.adicionar', 'erp.rotas.parada.remover'] } } }))).toBeGreaterThanOrEqual(1);
+  });
+
+  it('sem assinatura ativa, editar parada responde 402', async () => {
+    const dono = await registerClient({ app: 'rotas' });
+    const r = (await dono.post(`${B}/rotas`, { data: '2026-12-01', paradas: [{ tipo: 'ENTREGA', nome: 'A', endereco: 'Rua A, 1' }] })).body;
+    await dono.post(`${B}/rotas/${r.id}/iniciar`, { hodometro: 1 });
+    await prisma.subscription.updateMany({ where: { orgId: dono.me.org.id }, data: { validUntil: new Date(Date.now() - 60 * 86_400_000) } });
+    expect((await dono.put(`${B}/rotas/${r.id}/paradas/${r.paradas[0].id}`, { endereco: 'Rua B, 2' })).status).toBe(402);
+    expect((await dono.post(`${B}/rotas/${r.id}/paradas`, { tipo: 'ENTREGA', nome: 'Nova' })).status).toBe(402);
+    expect((await dono.del(`${B}/rotas/${r.id}/paradas/${r.paradas[0].id}`)).status).toBe(402);
   });
 });
