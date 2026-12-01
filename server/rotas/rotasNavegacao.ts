@@ -43,3 +43,31 @@ export function linkRotaCompleta(paradas: PontoNav[], origem?: PontoNav | null):
   q.set('travelmode', 'driving');
   return { url: `https://www.google.com/maps/dir/?${q.toString()}`, incluidas: usadas.length, restantes: pontos.length - usadas.length };
 }
+
+// ---------------- v1.63.1: endereço da parada ----------------
+export interface ParadaEndereco { nome?: string; endereco?: string; cidade?: string; uf?: string; cep?: string; lat?: number | null; lng?: number | null }
+
+/** Começo típico de logradouro (Rua, Av., Estrada, Rodovia…) seguido de algum número: "Rua Itapetininga 144". */
+const LOGRADOURO = /^(rua|r\.|av\.?|avenida|al\.?|alameda|estr\.?|estrada|rod\.?|rodovia|trav\.?|travessa|tv\.?|pra[çc]a|p[çc]a\.?|largo|lgo\.?|via|viela|vila|ladeira|passagem|servid[ãa]o|beco)\s+\S.*\d/i;
+/** O texto parece um endereço (logradouro com número, ou um CEP)? */
+export const pareceEndereco = (s?: string | null) => { const t = (s ?? '').trim(); return !!t && (LOGRADOURO.test(t) || /\b\d{5}-?\d{3}\b/.test(t)); };
+
+/** O nome está sendo usado como endereço (parada sem endereço cujo nome parece endereço)? */
+const nomeEhEndereco = (p: ParadaEndereco) => !(p.endereco ?? '').trim() && pareceEndereco(p.nome);
+
+/** Nome para mostrar: vazio quando o nome, na verdade, é o endereço. */
+export const nomeParada = (p: ParadaEndereco) => (nomeEhEndereco(p) ? '' : (p.nome ?? '').trim());
+
+/**
+ * Endereço completo da parada: rua + cidade/UF/CEP (sem repetir o que já está escrito na rua).
+ * Sem endereço, mas com nome que parece endereço, usa o nome.
+ */
+export function enderecoParada(p: ParadaEndereco): string {
+  const base = ((p.endereco ?? '').trim() || (nomeEhEndereco(p) ? (p.nome ?? '').trim() : ''));
+  const baixo = base.toLowerCase();
+  const extras = [p.cidade, (p.uf ?? '').toUpperCase(), p.cep].map((x) => (x ?? '').trim()).filter((x) => x && !baixo.includes(x.toLowerCase()));
+  return [base, ...extras].filter(Boolean).join(', ');
+}
+
+/** Ponto de navegação (Waze/Maps) da parada, com o endereço completo. */
+export const pontoParada = (p: ParadaEndereco): PontoNav => ({ endereco: enderecoParada(p), lat: p.lat ?? null, lng: p.lng ?? null });

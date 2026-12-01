@@ -13,7 +13,7 @@ import { z } from 'zod';
 import { prisma } from '../db.js';
 import { ah, badRequest, forbidden, notFound } from '../lib/http.js';
 import { orgOf } from '../auth/session.js';
-import { auditar } from '../erp/shared/auditoria.js';
+import { auditar, diferencas } from '../erp/shared/auditoria.js';
 import { isoValida } from '../erp/financeiro/parcelas.js';
 import { agoraLocal } from '../erp/alertas/alertas.js';
 import { calcularFolha, dividirPagamento } from '../lib/folha.js';
@@ -22,6 +22,7 @@ import { billingConfigured } from '../billing/mercadopago.js';
 import { TIPOS_VEICULO, COMBUSTIVEIS, STATUS_ROTA, normalizarPlaca, placaValida, kmReal, alertaKm, vencimentosFrota } from './rotasRegras.js';
 import { normalizarDias, temJanela } from './rotasJanela.js';
 import { geocodificar } from './geocodificar.js';
+import { enderecoParada, pareceEndereco } from './rotasNavegacao.js';
 import { lerFotoIa, leituraIaPronta, chaveNfeValida, type TipoFoto } from './leituraNf.js';
 import { detectImageMime } from '../lib/announcements.js';
 import { mckQuotaHitToday } from '../ai/mckQuota.js';
@@ -191,6 +192,8 @@ rotasRouter.delete('/locais/:id', ah(async (req, res) => {
 const paradaSchema = z.object({
   tipo: z.enum(['COLETA', 'ENTREGA', 'PARADA']), localId: z.union([z.null(), z.string().max(40)]).optional(),
   nome: txt(120), endereco: txt(200), quantidade: intOpc, unidade: txt(20), notaFiscal: txt(60),
+  // v1.63.1: cidade, UF, CEP e observação da parada
+  cidade: txt(80), uf: z.string().trim().max(2).toUpperCase().default(''), cep: txt(10), observacao: txt(500),
 });
 const rotaSchema = z.object({
   data: z.string().refine(isoValida, 'Data inválida (use AAAA-MM-DD)'), horaPrevista: z.string().trim().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:MM)').default(''),
@@ -342,21 +345,131 @@ rotasRouter.post('/rotas/:id/geocodificar', ah(async (req, res) => {
       if (l?.lat != null && l.lng != null) c = { lat: l.lat, lng: l.lng };
     }
     // parada de um Local usa o cache do Local (inclusive a falha recente); só a parada avulsa é geocodificada pelo endereço
-    if (!c && !(p.localId && locais.get(p.localId)) && p.endereco) { const g = await geocodificar({ endereco: p.endereco }).catch(() => null); if (g) c = { lat: g.lat, lng: g.lng }; }
+    if (!c && !(p.localId && locais.get(p.localId)) && enderecoParada(p)) { const g = await geocodificarParada(p); if (g) c = g; }
     if (c) await prisma.frotaParada.update({ where: { id: p.id }, data: c });
   }
   res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, r.id)));
 }));
 
-/** v1.63.0: grava a nova ordem das paradas (gestor ou o motorista da rota), só antes de iniciar. */
+/**
+ * v1.63.0: grava a nova ordem das paradas (gestor ou o motorista da rota), antes de iniciar.
+ * v1.63.1: com a rota em andamento ou pausada, só o gestor, e só as paradas pendentes: `ids` traz as pendentes na nova ordem
+ * e elas ocupam as mesmas posições que já tinham (as já registradas não mudam de número).
+ */
 rotasRouter.post('/rotas/:id/ordem', ah(async (req, res) => {
   const r = await rotaVisivel(req, req.params.id);
-  if (!['RASCUNHO', 'PLANEJADA', 'ATRIBUIDA'].includes(r.status)) throw badRequest('A ordem das paradas só muda antes de iniciar a rota');
   const ids = z.object({ ids: z.array(z.string().max(40)).max(60) }).parse(req.body ?? {}).ids;
-  const atuais = r.paradas.map((p) => p.id);
-  if (ids.length !== atuais.length || new Set(ids).size !== ids.length || ids.some((x) => !atuais.includes(x))) throw badRequest('Lista de paradas não confere com a rota');
-  await prisma.$transaction(ids.map((pid, i) => prisma.frotaParada.update({ where: { id: pid }, data: { seq: i + 1 } })));
-  auditar(req, 'rotas.rota.ordem', 'frota_rota', r.id, { ordem: atuais }, { ordem: ids });
+  const antesDeIniciar = ['RASCUNHO', 'PLANEJADA', 'ATRIBUIDA'].includes(r.status);
+  if (!antesDeIniciar && !EM_CURSO.includes(r.status)) throw badRequest('A ordem das paradas não muda em rota encerrada');
+  if (!antesDeIniciar) soGestor(req);
+  const alvo = antesDeIniciar ? r.paradas : r.paradas.filter((p) => p.status === 'PENDENTE');
+  const atuais = alvo.map((p) => p.id);
+  if (ids.length !== atuais.length || new Set(ids).size !== ids.length || ids.some((x) => !atuais.includes(x))) throw badRequest(antesDeIniciar ? 'Lista de paradas não confere com a rota' : 'Lista de paradas pendentes não confere com a rota');
+  const posicoes = antesDeIniciar ? ids.map((_, i) => i + 1) : alvo.map((p) => p.seq).sort((a, b) => a - b);
+  await prisma.$transaction(ids.map((pid, i) => prisma.frotaParada.update({ where: { id: pid }, data: { seq: posicoes[i] } })));
+  auditar(req, 'rotas.rota.ordem', 'frota_rota', r.id, { ordem: atuais }, { ordem: ids, emAndamento: !antesDeIniciar });
+  res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, r.id)));
+}));
+
+// ---------------- v1.63.1: editar, adicionar e remover paradas com a rota em andamento ----------------
+const EM_CURSO: string[] = ['EM_ANDAMENTO', 'PAUSADA'];
+const ENCERRADA: string[] = ['CONCLUIDA', 'CANCELADA', 'OCORRENCIA'];
+const naoEncerrada = (r: { status: string }) => { if (ENCERRADA.includes(r.status)) throw badRequest('Rota concluída ou cancelada: as paradas não mudam mais'); };
+
+/** Coordenadas de uma parada avulsa pelo endereço completo (rua + cidade/UF/CEP, ou o nome quando ele é o endereço). Falha → null. */
+async function geocodificarParada(p: { nome?: string; endereco?: string; cidade?: string; uf?: string; cep?: string }) {
+  const endereco = (p.endereco ?? '').trim() || (pareceEndereco(p.nome) ? (p.nome ?? '').trim() : '');
+  if (!endereco && !soDig(p.cep ?? '')) return null;
+  const g = await geocodificar({ endereco, cidade: p.cidade, uf: p.uf, cep: p.cep }).catch(() => null);
+  return g ? { lat: g.lat, lng: g.lng } : null;
+}
+/** Coordenadas da parada: do Local (com cache) quando o endereço é o dele; senão geocodifica o endereço digitado. */
+async function coordenadasParada(orgId: string, p: { localId: string | null; nome: string; endereco: string; cidade: string; uf: string; cep: string }, enderecoProprio: boolean) {
+  if (p.localId && !enderecoProprio) {
+    const l = await prisma.frotaLocal.findFirst({ where: { id: p.localId, orgId } });
+    if (l) { const g = await geocodificarLocal(l); if (g.lat != null && g.lng != null) return { lat: g.lat, lng: g.lng }; return { lat: null, lng: null }; }
+  }
+  return (await geocodificarParada(p)) ?? { lat: null, lng: null };
+}
+
+const edicaoParadaSchema = z.object({
+  tipo: z.enum(['COLETA', 'ENTREGA', 'PARADA']).optional(), localId: z.union([z.null(), z.string().max(40)]).optional(),
+  nome: z.string().trim().max(120).optional(), endereco: z.string().trim().max(200).optional(), cidade: z.string().trim().max(80).optional(),
+  uf: z.string().trim().max(2).toUpperCase().optional(), cep: z.string().trim().max(10).optional(), observacao: z.string().trim().max(500).optional(),
+  quantidade: intOpc, unidade: z.string().trim().max(20).optional(), notaFiscal: z.string().trim().max(60).optional(),
+  /** CNPJ do local: liga a parada ao Local desse CNPJ (ou cria um), quando a parada não tem Local. */
+  cnpj: z.string().trim().max(20).optional(),
+});
+const CAMPOS_PARADA = ['tipo', 'localId', 'nome', 'endereco', 'cidade', 'uf', 'cep', 'observacao', 'quantidade', 'unidade', 'notaFiscal', 'lat', 'lng'] as const;
+const fotoParada = (p: Record<string, unknown>) => Object.fromEntries(CAMPOS_PARADA.map((k) => [k, p[k]]));
+
+/** Editar uma parada PENDENTE (gestor ou o motorista da rota), com a rota ainda não encerrada. Refaz a localização no mapa. */
+rotasRouter.put('/rotas/:id/paradas/:pid', ah(async (req, res) => {
+  const r = await rotaVisivel(req, req.params.id);
+  naoEncerrada(r);
+  const orgId = orgOf(req);
+  const p = r.paradas.find((x) => x.id === req.params.pid); if (!p) throw notFound('Parada');
+  if (p.status !== 'PENDENTE') throw badRequest('Parada já registrada não pode ser editada (use "Corrigir registro")');
+  const b = edicaoParadaSchema.parse(req.body ?? {});
+  if (b.cnpj && ![0, 14].includes(soDig(b.cnpj).length)) throw badRequest('CNPJ inválido: informe os 14 dígitos');
+  let localId = b.localId !== undefined ? b.localId : p.localId;
+  const local = localId ? await prisma.frotaLocal.findFirst({ where: { id: localId, orgId } }) : null;
+  if (localId && !local) throw badRequest('Local da parada não encontrado');
+  const trocouLocal = localId !== p.localId;
+  const novo = {
+    tipo: b.tipo ?? p.tipo, nome: b.nome ?? p.nome, endereco: b.endereco ?? p.endereco,
+    cidade: b.cidade ?? p.cidade, uf: b.uf ?? p.uf, cep: b.cep ?? p.cep, observacao: b.observacao ?? p.observacao,
+    quantidade: b.quantidade !== undefined ? b.quantidade : p.quantidade, unidade: b.unidade ?? p.unidade, notaFiscal: b.notaFiscal ?? p.notaFiscal,
+  };
+  // Local novo sem nome/endereço digitados: usa os dados dele (como na criação da rota)
+  if (local && trocouLocal) {
+    if (!b.nome) novo.nome = local.nome;
+    if (!b.endereco) { novo.endereco = local.endereco; if (!b.cidade) novo.cidade = local.cidade; if (!b.uf) novo.uf = local.uf; if (!b.cep) novo.cep = local.cep; }
+  }
+  if (!novo.nome && !novo.endereco) throw badRequest('Informe o nome ou o endereço da parada');
+  // CNPJ informado sem Local: liga (ou cria) o Local desse CNPJ
+  const cnpj = soDig(b.cnpj ?? '');
+  if (cnpj.length === 14 && !localId) localId = await ligarLocalPorCnpj(orgId, { localId: null, nome: novo.nome, endereco: novo.endereco }, cnpj, '', null);
+  const camposEndereco = (['endereco', 'cidade', 'uf', 'cep'] as const).some((k) => novo[k] !== p[k]);
+  const mudouEndereco = trocouLocal || localId !== p.localId || camposEndereco || (!novo.endereco && novo.nome !== p.nome);
+  // endereço digitado (ou corrigido) vale mais que o do Local; trocar só o Local usa as coordenadas dele
+  const enderecoProprio = !local || (trocouLocal ? !!b.endereco && b.endereco !== local.endereco : camposEndereco);
+  const coords = mudouEndereco ? await coordenadasParada(orgId, { localId, ...novo }, enderecoProprio) : {};
+  const u = await prisma.frotaParada.update({ where: { id: p.id }, omit: { fotoNf: true, fotoCanhoto: true }, data: { ...novo, localId, ...coords } });
+  const d = diferencas(fotoParada(p as any), fotoParada(u as any));
+  if (d.campos.length) auditar(req, 'rotas.parada.editar', 'frota_parada', p.id, { rota: r.numero, seq: p.seq, ...d.antes }, { ...d.depois, campos: d.campos, statusRota: r.status });
+  res.json(await visaoComJanela(orgId, await rotaVisivel(req, r.id)));
+}));
+
+/** Adicionar parada (só o gestor), no fim da rota, com a rota ainda não encerrada. */
+rotasRouter.post('/rotas/:id/paradas', ah(async (req, res) => {
+  soGestor(req);
+  const r = await rotaVisivel(req, req.params.id);
+  naoEncerrada(r);
+  if (r.paradas.length >= 60) throw badRequest('A rota já tem o máximo de 60 paradas');
+  const orgId = orgOf(req);
+  const corpo = paradaSchema.parse(req.body ?? {});
+  const [p] = await conferirRota(orgId, { paradas: [corpo] });
+  const seq = r.paradas.reduce((m, x) => Math.max(m, x.seq), 0) + 1;
+  const proprio = !corpo.localId || !!corpo.endereco;
+  const coords = p.lat != null && p.lng != null ? { lat: p.lat, lng: p.lng } : await coordenadasParada(orgId, p, proprio);
+  const nova = await prisma.frotaParada.create({ data: { ...p, ...coords, seq, rotaId: r.id }, select: { id: true } });
+  auditar(req, 'rotas.parada.adicionar', 'frota_parada', nova.id, null, { rota: r.numero, seq, tipo: p.tipo, nome: p.nome, endereco: p.endereco, statusRota: r.status });
+  res.status(201).json(await visaoComJanela(orgId, await rotaVisivel(req, r.id)));
+}));
+
+/** Remover parada PENDENTE (só o gestor). As seguintes sobem uma posição. */
+rotasRouter.delete('/rotas/:id/paradas/:pid', ah(async (req, res) => {
+  soGestor(req);
+  const r = await rotaVisivel(req, req.params.id);
+  naoEncerrada(r);
+  const p = r.paradas.find((x) => x.id === req.params.pid); if (!p) throw notFound('Parada');
+  if (p.status !== 'PENDENTE') throw badRequest('Parada já registrada não pode ser removida');
+  await prisma.$transaction([
+    prisma.frotaParada.delete({ where: { id: p.id } }),
+    ...r.paradas.filter((x) => x.seq > p.seq).sort((a, b) => a.seq - b.seq).map((x) => prisma.frotaParada.update({ where: { id: x.id }, data: { seq: x.seq - 1 } })),
+  ]);
+  auditar(req, 'rotas.parada.remover', 'frota_parada', p.id, { rota: r.numero, seq: p.seq, tipo: p.tipo, nome: p.nome, endereco: p.endereco }, { statusRota: r.status });
   res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, r.id)));
 }));
 
