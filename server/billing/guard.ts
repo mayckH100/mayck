@@ -2,6 +2,7 @@ import type { Request, Response, NextFunction } from 'express';
 import { orgOf } from '../auth/session.js';
 import { isProductActive } from './service.js';
 import { erpLiberado, erpPlanoMsg } from './erpAccess.js';
+import { rotasAcesso } from './rotasProduto.js';
 
 /** MCKBOT vencido/bloqueado: leitura continua liberada, escrita responde 402 (o app mostra o aviso para renovar). */
 export function requireMckbotForWrites(req: Request, res: Response, next: NextFunction) {
@@ -42,5 +43,23 @@ export function requirePlanoCompletoErp(req: Request, res: Response, next: NextF
   // v1.25.0: segue os módulos dos planos no Master (padrão: Plano Completo); a empresa da MCK sempre tem.
   erpLiberado(orgOf(req))
     .then(async (ok) => (ok ? next() : res.status(402).json({ error: await erpPlanoMsg(), code: ERP_PLANO_COMPLETO })))
+    .catch(next);
+}
+
+/** v1.62.0: código da resposta 402 do MCK ROTAS (o app mostra o aviso do MCK ROTAS, não o do ERP nem o do MCKBOT). */
+export const ROTAS_ASSINATURA = 'ROTAS_ASSINATURA';
+/** Escrita liberada mesmo sem assinatura (caminhos relativos a /api/rotas): começar o teste grátis. */
+const ROTAS_LIVRE_SEM_ASSINATURA: RegExp[] = [/^\/assinatura\/teste\/?$/];
+
+/**
+ * MCK ROTAS como produto próprio (v1.62.0): assinatura MCK ROTAS ativa ou em teste, plano do Master com o módulo
+ * MCK ROTAS, empresa da MCK ou superadmin. Sem isso, a leitura (GET) e a exportação continuam (os dados são do
+ * cliente) e a escrita responde 402 com code ROTAS_ASSINATURA e o aviso do MCK ROTAS.
+ */
+export function requireRotasAssinatura(req: Request, res: Response, next: NextFunction) {
+  if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS' || req.auth?.isSuperAdmin) return next();
+  if (ROTAS_LIVRE_SEM_ASSINATURA.some((r) => r.test(req.path))) return next();
+  rotasAcesso(orgOf(req))
+    .then((a) => (a.liberado ? next() : res.status(402).json({ error: a.aviso, code: ROTAS_ASSINATURA })))
     .catch(next);
 }

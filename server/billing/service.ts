@@ -11,6 +11,10 @@ import { applyPromoInput, parsePromo, promoPreco, validatePromoInput, type Promo
 export const PRODUCTS = ['MCKBOT', 'MCKMENSAGEM'] as const;
 export type Product = (typeof PRODUCTS)[number];
 export type PlanProduct = Product | 'COMBO';
+/** v1.62.0: MCK ROTAS tem assinatura própria (cobrança por veículo; regras em rotasProduto.ts). Fora de PRODUCTS de propósito:
+ *  o Plano Completo, o teste sob demanda e o ERP continuam olhando só MCKBOT e MCK Mensagens. */
+export type SubProduct = Product | 'ROTAS';
+export type BillProduct = PlanProduct | 'ROTAS';
 export const PLAN_PRODUCTS: PlanProduct[] = ['MCKBOT', 'MCKMENSAGEM', 'COMBO'];
 export const CYCLES = ['MENSAL', 'ANUAL'] as const;
 export type Cycle = (typeof CYCLES)[number];
@@ -35,7 +39,8 @@ export const isCycle = (v: unknown): v is Cycle => typeof v === 'string' && (CYC
 /** Assinaturas padrão de cada plano (antes da v1.25.0; continua sendo o padrão). */
 export const productsOf = (p: PlanProduct): Product[] => (p === 'COMBO' ? [...PRODUCTS] : [p]);
 /** Assinaturas que o plano renova conforme os módulos editados no Master (MCKBOT / MCK Mensagens). */
-export async function planProducts(p: PlanProduct): Promise<Product[]> {
+export async function planProducts(p: BillProduct): Promise<SubProduct[]> {
+  if (p === 'ROTAS') return ['ROTAS'];
   const { plans } = await getSettings();
   const apps = planApps(plans[p]);
   return apps.length ? apps : productsOf(p);
@@ -211,10 +216,11 @@ export function effectiveStatus(sub: { status: string; validUntil: Date }, now =
 }
 
 /** Busca a assinatura; se ainda não existe, cria o período de teste (TRIAL) sob demanda. */
-export async function getSubscription(orgId: string, product: Product) {
+export async function getSubscription(orgId: string, product: SubProduct) {
   const found = await prisma.subscription.findUnique({ where: { orgId_product: { orgId, product } } });
   if (found) return found;
-  const { trialDays } = await getSettings();
+  // MCK ROTAS: dias de teste do próprio produto (Master). Só chega aqui por ação explícita (cadastro, Master, pagamento).
+  const trialDays = product === 'ROTAS' ? (await (await import('./rotasProduto.js')).getRotasConfig()).trialDays : (await getSettings()).trialDays;
   const validUntil = new Date(Date.now() + trialDays * DAY);
   try {
     const sub = await prisma.subscription.create({ data: { orgId, product, status: 'TRIAL', cycle: 'MENSAL', validUntil, source: 'TRIAL' } });
@@ -298,7 +304,7 @@ function addCycle(from: Date, cycle: Cycle): Date {
  * Se `mpPaymentId` vier, o evento é único por pagamento: um segundo aviso do mesmo
  * pagamento não renova de novo (retorna { duplicated: true }).
  */
-export async function renew(orgId: string, product: PlanProduct, cycle: Cycle, opts: { source?: 'MANUAL' | 'MP'; mpPaymentId?: string; amountCents?: number; actorUserId?: string; introOffer?: boolean } = {}) {
+export async function renew(orgId: string, product: BillProduct, cycle: Cycle, opts: { source?: 'MANUAL' | 'MP'; mpPaymentId?: string; amountCents?: number; actorUserId?: string; introOffer?: boolean } = {}) {
   const source = opts.source ?? (opts.mpPaymentId ? 'MP' : 'MANUAL');
   const products = await planProducts(product); // módulos do plano no Master (padrão: COMBO = os dois)
   for (const p of products) await getSubscription(orgId, p);
@@ -334,7 +340,7 @@ export async function renew(orgId: string, product: PlanProduct, cycle: Cycle, o
  */
 export async function revokePayment(mpPaymentId: string, reason: string) {
   const ev = await prisma.billingEvent.findUnique({ where: { mpPaymentId } });
-  if (!ev || ev.kind !== 'MP' || !isPlanProduct(ev.product) || !isCycle(ev.cycle)) return { revoked: false as const, reason: 'sem_renovacao' };
+  if (!ev || ev.kind !== 'MP' || !(isPlanProduct(ev.product) || ev.product === 'ROTAS') || !isCycle(ev.cycle)) return { revoked: false as const, reason: 'sem_renovacao' };
   // Plano com os módulos de hoje (se o Master mudou os módulos depois do pagamento, vale a configuração atual).
   const products = await planProducts(ev.product);
   try {
@@ -366,7 +372,7 @@ export async function revokePayment(mpPaymentId: string, reason: string) {
   }
 }
 
-export async function setBlocked(orgId: string, product: PlanProduct, blocked: boolean, actorUserId?: string) {
+export async function setBlocked(orgId: string, product: BillProduct, blocked: boolean, actorUserId?: string) {
   const products = await planProducts(product);
   for (const p of products) {
     const s = await getSubscription(orgId, p);
@@ -375,11 +381,11 @@ export async function setBlocked(orgId: string, product: PlanProduct, blocked: b
   }
   await prisma.billingEvent.create({ data: { orgId, product, kind: blocked ? 'BLOCK' : 'UNBLOCK', actorUserId: actorUserId ?? null } });
 }
-export const block = (orgId: string, product: PlanProduct, actorUserId?: string) => setBlocked(orgId, product, true, actorUserId);
-export const unblock = (orgId: string, product: PlanProduct, actorUserId?: string) => setBlocked(orgId, product, false, actorUserId);
+export const block = (orgId: string, product: BillProduct, actorUserId?: string) => setBlocked(orgId, product, true, actorUserId);
+export const unblock = (orgId: string, product: BillProduct, actorUserId?: string) => setBlocked(orgId, product, false, actorUserId);
 
 /** Ativa manualmente (ATIVA por 1 ciclo a partir de agora), inclusive desbloqueando. */
-export async function activateManual(orgId: string, product: PlanProduct, cycle: Cycle, actorUserId?: string) {
+export async function activateManual(orgId: string, product: BillProduct, cycle: Cycle, actorUserId?: string) {
   const products = await planProducts(product);
   const now = new Date();
   const validUntil = addCycle(now, cycle);
@@ -393,7 +399,7 @@ export async function activateManual(orgId: string, product: PlanProduct, cycle:
 }
 
 /** Define manualmente a data de validade. Não altera bloqueio. */
-export async function setValidUntil(orgId: string, product: PlanProduct, validUntil: Date, actorUserId?: string) {
+export async function setValidUntil(orgId: string, product: BillProduct, validUntil: Date, actorUserId?: string) {
   const products = await planProducts(product);
   let prevMax: Date | null = null;
   for (const p of products) {

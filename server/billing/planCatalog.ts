@@ -16,9 +16,10 @@ export type PlanCode = (typeof PLAN_CODES)[number];
 export const APP_PRODUCTS = ['MCKBOT', 'MCKMENSAGEM'] as const;
 export type AppProduct = (typeof APP_PRODUCTS)[number];
 
-export const PLAN_MODULES = ['MCKBOT', 'MCKMENSAGEM', 'ERP'] as const;
+/** v1.62.0: 'ROTAS' = o plano também libera o MCK ROTAS (padrão: nenhum; o MCK ROTAS é vendido à parte, por veículo). */
+export const PLAN_MODULES = ['MCKBOT', 'MCKMENSAGEM', 'ERP', 'ROTAS'] as const;
 export type PlanModule = (typeof PLAN_MODULES)[number];
-export const MODULE_LABEL: Record<PlanModule, string> = { MCKBOT: 'MCKBOT', MCKMENSAGEM: 'MCK Mensagens', ERP: 'MCK ERP' };
+export const MODULE_LABEL: Record<PlanModule, string> = { MCKBOT: 'MCKBOT', MCKMENSAGEM: 'MCK Mensagens', ERP: 'MCK ERP', ROTAS: 'MCK ROTAS' };
 
 export interface PlanConfig {
   name: string;
@@ -37,21 +38,21 @@ export const DEFAULT_PLAN_CATALOG: PlanCatalog = {
     name: 'MCKBOT',
     desc: 'Atendimento automatizado no WhatsApp com fluxos e IA.',
     features: ['Conexão por QR code ou Cloud API', 'Fluxos e automações', 'Inbox e Kanban', 'IA com a sua própria chave'],
-    modules: { MCKBOT: true, MCKMENSAGEM: false, ERP: false },
+    modules: { MCKBOT: true, MCKMENSAGEM: false, ERP: false, ROTAS: false },
     visible: true,
   },
   MCKMENSAGEM: {
     name: 'MCK Mensagens',
     desc: 'Campanhas no WhatsApp para contatos com consentimento.',
     features: ['Contatos com origem do consentimento', 'Mensagens personalizadas com {nome}', 'Limites seguros e janela de horário', 'Opt-out automático'],
-    modules: { MCKBOT: false, MCKMENSAGEM: true, ERP: false },
+    modules: { MCKBOT: false, MCKMENSAGEM: true, ERP: false, ROTAS: false },
     visible: true,
   },
   COMBO: {
     name: 'Plano Completo: MCK ERP + MCKBOT + MCK Mensagens',
     desc: 'Tudo incluso: ERP, atendimento no WhatsApp e campanhas. Uma só cobrança. O MCK ERP só vem neste plano.',
     features: ['MCK ERP: vendas, estoque, compras, financeiro, fiscal e BI', 'SDR com IA: pré-vendas automática (qualifica, acompanha e marca reuniões)', 'Tudo do MCKBOT', 'Tudo do MCK Mensagens', 'Uma só cobrança'],
-    modules: { MCKBOT: true, MCKMENSAGEM: true, ERP: true },
+    modules: { MCKBOT: true, MCKMENSAGEM: true, ERP: true, ROTAS: false },
     visible: true,
   },
 };

@@ -9,7 +9,8 @@ import { INTRO_CYCLE, INTRO_PLAN, publicIntroOffer } from './introOffer.js';
 import { promoOferta } from './promoPrimeiroMes.js';
 import { planApps, planModules } from './planCatalog.js';
 import { CouponError, MIN_FINAL_CENTS, loadValidCoupon, priceWithCoupon, publicCouponView, quotesFor } from './coupons.js';
-import { billingConfigured, createPreference, getPayment, MpError, mpFriendly, parseReference, verifySignature } from './mercadopago.js';
+import { billingConfigured, buildRotasReference, createPreference, getPayment, MpError, mpFriendly, parseReference, parseRotasReference, verifySignature, type MpPayment } from './mercadopago.js';
+import { getRotasConfig, rotasAcesso, rotasJaAssinou, veiculosAtivos, veiculosCobrados } from './rotasProduto.js';
 
 import { appUrl } from '../lib/mailer.js';
 import { creditReferralForPayment, revokeReferralForPayment } from './referrals.js';
@@ -24,6 +25,9 @@ export type ProcessResult = { ok: boolean; renewed: boolean; duplicated?: boolea
  */
 export async function processPayment(paymentId: string, expectedOrgId?: string): Promise<ProcessResult> {
   const pay = await getPayment(paymentId);
+  // v1.62.0: MCK ROTAS (por veículo) tem referência própria.
+  const rotasRef = parseRotasReference(pay.external_reference);
+  if (rotasRef) return processRotasPayment(pay, rotasRef, expectedOrgId);
   const ref = parseReference(pay.external_reference);
   if (!ref) return { ok: false, renewed: false, reason: 'referencia_invalida' };
   if (expectedOrgId && ref.orgId !== expectedOrgId) return { ok: false, renewed: false, reason: 'outra_organizacao' };
@@ -89,6 +93,31 @@ export async function processPayment(paymentId: string, expectedOrgId?: string):
   // Indique e ganhe: primeiro pagamento aprovado da indicada libera 30 dias para quem indicou (uma vez; nunca lança).
   await creditReferralForPayment(ref.orgId, String(pay.id));
   if (!r.duplicated) await audit(null, 'billing.mp.renovado', { orgId: ref.orgId, entity: 'payment', entityId: pay.id, meta: { product: ref.product, cycle: ref.cycle, paidCents, ...(coupon ? { coupon: coupon.code, discountCents: discount } : {}), ...(intro ? { introOffer: true } : {}), ...(promo ? { promo: (await getSettings()).promo.codigo || 'PROMO1MES' } : {}) } });
+  return { ok: true, renewed: !r.duplicated, duplicated: r.duplicated, orgId: ref.orgId };
+}
+
+/**
+ * v1.62.0 — Pagamento do MCK ROTAS: confere na API do Mercado Pago (como os outros) e renova 1 mês da assinatura
+ * ROTAS. Valor esperado = veículos × preço por veículo gravados na referência no checkout (feita só pelo servidor).
+ * Estorno/chargeback desfaz o mês pago (revokePayment, igual aos outros produtos). Sem cupom e sem indicação.
+ */
+async function processRotasPayment(pay: MpPayment, ref: { orgId: string; veiculos: number; unitCents: number }, expectedOrgId?: string): Promise<ProcessResult> {
+  if (expectedOrgId && ref.orgId !== expectedOrgId) return { ok: false, renewed: false, reason: 'outra_organizacao' };
+  if (['refunded', 'charged_back', 'cancelled'].includes(pay.status)) {
+    const rv = await revokePayment(String(pay.id), pay.status);
+    if (rv.revoked) await audit(null, 'billing.mp.estornado', { orgId: ref.orgId, entity: 'payment', entityId: String(pay.id), meta: { status: pay.status, product: 'ROTAS' } });
+    return { ok: true, renewed: false, revoked: rv.revoked, reason: `status_${pay.status}`, orgId: ref.orgId };
+  }
+  if (pay.status !== 'approved') return { ok: true, renewed: false, reason: `status_${pay.status || 'desconhecido'}`, orgId: ref.orgId };
+  if (!(await prisma.organization.findUnique({ where: { id: ref.orgId }, select: { id: true } }))) return { ok: false, renewed: false, reason: 'organizacao_inexistente' };
+  const expected = Math.max(MIN_FINAL_CENTS, ref.veiculos * ref.unitCents);
+  const paidCents = Math.round(pay.transaction_amount * 100);
+  if (paidCents < expected || (pay.currency_id && pay.currency_id !== 'BRL')) {
+    await audit(null, 'billing.mp.valor_divergente', { orgId: ref.orgId, entity: 'payment', entityId: pay.id, meta: { paidCents, expected, product: 'ROTAS', veiculos: ref.veiculos } });
+    return { ok: false, renewed: false, reason: 'valor_divergente', orgId: ref.orgId };
+  }
+  const r = await renew(ref.orgId, 'ROTAS', 'MENSAL', { source: 'MP', mpPaymentId: pay.id, amountCents: paidCents });
+  if (!r.duplicated) await audit(null, 'billing.mp.renovado', { orgId: ref.orgId, entity: 'payment', entityId: pay.id, meta: { product: 'ROTAS', cycle: 'MENSAL', paidCents, veiculos: ref.veiculos } });
   return { ok: true, renewed: !r.duplicated, duplicated: r.duplicated, orgId: ref.orgId };
 }
 
@@ -182,6 +211,36 @@ billingRouter.post('/checkout', ah(async (req, res) => {
     throw e;
   }
 }));
+
+/**
+ * v1.62.0 — Checkout do MCK ROTAS: 1 mês = veículos ativos (mínimo 1) × preço por veículo do Master.
+ * Produto oculto no Master: só quem já pagou pode renovar.
+ */
+billingRouter.post('/rotas/checkout', ah(async (req, res) => {
+  const orgId = orgOf(req);
+  if (!billingConfigured()) throw new HttpError(503, 'Pagamento online ainda não configurado');
+  const cfg = await getRotasConfig();
+  if (!cfg.visible && !(await rotasJaAssinou(orgId))) throw badRequest(`O ${cfg.name} não está à venda no momento.`);
+  const veiculos = veiculosCobrados(await veiculosAtivos(orgId));
+  const amountCents = veiculos * cfg.priceCents;
+  if (cfg.priceCents <= 0 || amountCents < MIN_FINAL_CENTS) throw badRequest(`O ${cfg.name} não está à venda no momento.`);
+  const user = req.auth?.userId ? await prisma.user.findUnique({ where: { id: req.auth.userId } }) : null;
+  try {
+    const pref = await createPreference({
+      orgId, product: 'ROTAS', cycle: 'MENSAL', amountCents, baseUrl: baseUrlOf(req), payerEmail: user?.email, returnPath: '/rotas/assinatura',
+      reference: buildRotasReference(orgId, veiculos, cfg.priceCents),
+      title: `${cfg.name} — ${veiculos} veículo${veiculos === 1 ? '' : 's'} × ${(cfg.priceCents / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' })} (1 mês)`,
+    });
+    await audit(req, 'billing.checkout', { entity: 'preference', entityId: pref.id, meta: { product: 'ROTAS', cycle: 'MENSAL', amountCents, veiculos } });
+    res.json({ init_point: pref.init_point, preferenceId: pref.id, amountCents, veiculos, precoVeiculoCents: cfg.priceCents });
+  } catch (e) {
+    if (e instanceof MpError) throw new HttpError(502, mpFriendly(e, 'iniciar o pagamento'));
+    throw e;
+  }
+}));
+
+/** v1.62.0: situação do MCK ROTAS também pela tela Plano (mesmo conteúdo de /api/rotas/acesso). */
+billingRouter.get('/rotas', ah(async (req, res) => { res.json(await rotasAcesso(orgOf(req), { isSuperAdmin: !!req.auth?.isSuperAdmin })); }));
 
 /** Valida um cupom e devolve o preço com desconto de cada plano/ciclo em que ele vale (calculado no servidor). */
 billingRouter.post('/coupon', ah(async (req, res) => {

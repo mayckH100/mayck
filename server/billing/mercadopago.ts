@@ -101,10 +101,24 @@ export function parseReference(ref: unknown): { orgId: string; product: PlanProd
   return { orgId, product, cycle, coupon, introCents, promoCents };
 }
 
-export async function createPreference(input: { orgId: string; product: PlanProduct; cycle: Cycle; title: string; amountCents: number; coupon?: { id: string; discountCents: number } | null; introCents?: number | null; promoCents?: number | null; baseUrl: string; payerEmail?: string; returnPath?: string }) {
+/**
+ * v1.62.0 — MCK ROTAS (cobrança por veículo): "mckbot|<orgId>|ROTAS|MENSAL|v=<veículos>:<preço por veículo em centavos>".
+ * O valor esperado no pagamento é veículos × preço, como calculado no checkout (só o servidor cria a preferência).
+ */
+export const buildRotasReference = (orgId: string, veiculos: number, unitCents: number) => `mckbot|${orgId}|ROTAS|MENSAL|v=${Math.floor(veiculos)}:${Math.round(unitCents)}`;
+export function parseRotasReference(ref: unknown): { orgId: string; veiculos: number; unitCents: number } | null {
+  if (typeof ref !== 'string') return null;
+  const m = /^mckbot\|([^|]+)\|ROTAS\|MENSAL\|v=(\d{1,5}):(\d{1,9})$/.exec(ref);
+  if (!m) return null;
+  const veiculos = Number(m[2]);
+  if (veiculos < 1) return null;
+  return { orgId: m[1], veiculos, unitCents: Number(m[3]) };
+}
+
+export async function createPreference(input: { orgId: string; product: PlanProduct | 'ROTAS'; cycle: Cycle; title: string; amountCents: number; coupon?: { id: string; discountCents: number } | null; introCents?: number | null; promoCents?: number | null; baseUrl: string; payerEmail?: string; returnPath?: string; reference?: string }) {
   const body = {
     items: [{ id: `${input.product}-${input.cycle}`, title: input.title, quantity: 1, currency_id: 'BRL', unit_price: Math.round(input.amountCents) / 100 }],
-    external_reference: buildReference(input.orgId, input.product, input.cycle, input.coupon, input.introCents, input.promoCents),
+    external_reference: input.reference ?? (input.product === 'ROTAS' ? buildRotasReference(input.orgId, 1, input.amountCents) : buildReference(input.orgId, input.product, input.cycle, input.coupon, input.introCents, input.promoCents)),
     notification_url: `${input.baseUrl}/api/billing/mp/webhook`,
     statement_descriptor: 'MCKBOT',
     back_urls: {
