@@ -1,5 +1,11 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.2.4 — 01/12/2026
+
+- **Parcela paga**: botões "👁 Ver comprovante" e "↩ Voltar para em aberto" (no lugar de Pagar/Pago parcial desativados). Reabrir apaga todos os pagamentos e comprovantes da parcela com confirmação (`reopenInstallment`).
+- Diálogo Comprovantes: botão "Voltar para em aberto".
+- Edição da conta ("Confira as parcelas"): parcelas pagas com "Comprovante" e "Em aberto".
+
 ## 2.2.3 — 01/12/2026
 
 - **Instalar o app**: botão "📲 Instalar o app" no Início (cartão) e em Mais. No Android/Chrome abre o convite nativo de instalação (`beforeinstallprompt`, capturado em `main.tsx`); sem convite ou no iPhone, mostra o passo a passo. Some quando o app já está instalado.

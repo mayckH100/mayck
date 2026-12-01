@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Installment, type Payment } from '../lib/db';
-import { addPayment, deletePayment, paidCentsOf, paymentsOf, payRemaining, remainingCents } from '../lib/payments';
+import { addPayment, deletePayment, reopenInstallment, paidCentsOf, paymentsOf, payRemaining, remainingCents } from '../lib/payments';
 import { formatBRL } from '../lib/money';
 import { formatBR, isValidISO, todayISO } from '../lib/dates';
 import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from './ui';
@@ -138,11 +138,15 @@ export function PaymentsDialog({ installment, onClose, onViewReceipt }: { instal
   const it = useLiveQuery(() => db.installments.get(installment.id!), [installment.id]) ?? installment;
   const pays = useLiveQuery(() => paymentsOf(installment.id!), [installment.id]);
   const [removing, setRemoving] = useState<Payment | null>(null);
+  const [reopening, setReopening] = useState(false);
   const pago = Math.min(it.amountCents, paidCentsOf(it));
   const resto = remainingCents(it);
   return (
     <Modal title="Comprovantes" onClose={onClose}
-      footer={<button className="btn primary block" onClick={onClose}>Fechar</button>}>
+      footer={<>
+        {paidCentsOf(it) > 0 && <button className="btn outline" onClick={() => setReopening(true)}>↩ Voltar para em aberto</button>}
+        <button className="btn primary" onClick={onClose}>Fechar</button>
+      </>}>
       <p className="pay-summary">
         <strong>{it.description}</strong>{it.total > 1 && <> — parcela {it.number}/{it.total}</>}<br />
         {formatBRL(it.amountCents)} · vence {formatBR(it.dueDate)}
@@ -171,6 +175,7 @@ export function PaymentsDialog({ installment, onClose, onViewReceipt }: { instal
           ))}
         </ul>
       )}
+      {reopening && <ReopenDialog installment={it} onClose={() => setReopening(false)} />}
       {removing && (
         <ConfirmDialog title="Excluir este pagamento?" confirmLabel="Excluir pagamento" onCancel={() => setRemoving(null)}
           onConfirm={async () => { await deletePayment(removing.id!); setRemoving(null); toast('Pagamento excluído'); }}>
@@ -212,5 +217,21 @@ export function ReceiptViewer({ receiptId, onClose }: { receiptId: number; onClo
         </>
       )}
     </Modal>
+  );
+}
+
+/** Confirmação de "Voltar para em aberto": apaga os pagamentos e comprovantes da parcela. */
+export function ReopenDialog({ installment, onClose, onDone }: { installment: Installment; onClose: () => void; onDone?: () => void }) {
+  return (
+    <ConfirmDialog title="Voltar parcela para em aberto?" confirmLabel="Voltar para em aberto" onCancel={onClose}
+      onConfirm={async () => {
+        await reopenInstallment(installment.id!);
+        onClose();
+        toast(`Parcela ${installment.number}/${installment.total} voltou para em aberto`);
+        onDone?.();
+      }}>
+      <p><strong>{installment.description}</strong>{installment.total > 1 && <> — parcela {installment.number}/{installment.total}</>}</p>
+      <p>Os pagamentos lançados ({formatBRL(paidCentsOf(installment))}) e os comprovantes desta parcela serão apagados, e ela volta a ficar em aberto.</p>
+    </ConfirmDialog>
   );
 }

@@ -373,3 +373,7 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .install-card { display: flex; align-items: center; justify-content: space-between; gap: 12px; flex-wrap: wrap; }
 .install-card p { margin: 4px 0 0; }
 .steps { padding-left: 20px; line-height: 1.6; }
+
+/* 2.2.4: parcelas pagas */
+.inst-actions.two { grid-template-columns: 1fr 1fr; }
+.locked-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin: 2px 0 6px; }

@@ -7,6 +7,7 @@ import { formatBRL } from '../lib/money';
 import { formatBR, isValidISO, todayISO } from '../lib/dates';
 import type { BoletoInfo } from '../lib/boleto';
 import { BoletoReader } from '../components/BoletoReader';
+import { PaymentsDialog, ReceiptViewer, ReopenDialog } from '../components/Receipt';
 import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
 import { CATEGORIES } from '../lib/categories';
 import { hasPayments, installmentStatus } from '../lib/payments';
@@ -33,6 +34,9 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   const [bankName, setBankName] = useState(edit?.bill.bankName ?? '');
   const [boletoLine, setBoletoLine] = useState(edit?.bill.boletoLine ?? '');
   const [confirmDelete, setConfirmDelete] = useState(false);
+  const [listing, setListing] = useState<Installment | null>(null);
+  const [reopening, setReopening] = useState<Installment | null>(null);
+  const [viewing, setViewing] = useState<number | null>(null);
   const mode: AmountMode = count > 1 ? chosenMode ?? 'parcela' : 'total';
   /** Total esperado da conta (parcela × nº de parcelas, ou o total digitado). */
   const total = amount == null ? null : mode === 'parcela' ? amount * count : amount;
@@ -111,6 +115,7 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   if (preview) {
     const sum = sumCents(preview);
     return (
+      <>
       <Modal title="Confira as parcelas" onClose={onClose} center={false}
         footer={<>
           <button className="btn ghost" onClick={() => setPreview(null)}>Voltar</button>
@@ -124,6 +129,12 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
                 <span className="badge paid">{p.number}/{p.total}</span>
                 <span>{formatBRL(p.amountCents)}</span>
                 <span className="small">{formatBR(p.dueDate)} · {(() => { const e = edit?.installments.find((i) => i.number === p.number); return e && installmentStatus(e) === 'parcial' ? 'parcial' : 'paga'; })()}</span>
+                {(() => { const e = edit?.installments.find((i) => i.number === p.number); return e ? (
+                  <span className="locked-actions">
+                    <button className="btn small" onClick={() => setListing(e)}>👁 Comprovante</button>
+                    <button className="btn small outline" onClick={() => setReopening(e)}>↩ Em aberto</button>
+                  </span>
+                ) : null; })()}
               </div>
             ) : (
             <div className="preview-row" key={p.number}>
@@ -141,6 +152,10 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
         </p>
         {error && <p className="error">{error}</p>}
       </Modal>
+      {listing && <PaymentsDialog installment={listing} onClose={() => setListing(null)} onViewReceipt={(id) => setViewing(id)} />}
+      {viewing != null && <ReceiptViewer receiptId={viewing} onClose={() => setViewing(null)} />}
+      {reopening && <ReopenDialog installment={reopening} onClose={() => setReopening(null)} onDone={onClose} />}
+      </>
     );
   }
 

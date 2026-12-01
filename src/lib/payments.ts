@@ -109,6 +109,19 @@ export async function payRemaining(installmentId: number, input: Omit<PaymentInp
   return addPayment(installmentId, { ...input, amountCents: remainingCents(it) });
 }
 
+/** "Voltar para em aberto": apaga todos os pagamentos da parcela (e os comprovantes deles). Retorna quantos foram apagados. */
+export async function reopenInstallment(installmentId: number): Promise<number> {
+  return db.transaction('rw', db.installments, db.payments, db.receipts, async () => {
+    const pays = await db.payments.where('installmentId').equals(installmentId).toArray();
+    for (const p of pays) if (p.receiptId != null) await db.receipts.delete(p.receiptId);
+    await db.payments.bulkDelete(pays.map((p) => p.id!));
+    const it = await db.installments.get(installmentId);
+    if (it?.receiptId != null) await db.receipts.delete(it.receiptId);
+    await db.installments.update(installmentId, { paidCents: 0, paid: 0, paidAt: undefined, receiptId: undefined });
+    return pays.length;
+  });
+}
+
 /** Exclui um pagamento lançado errado (e o comprovante dele) e recalcula o status da parcela. */
 export async function deletePayment(paymentId: number): Promise<void> {
   await db.transaction('rw', db.installments, db.payments, db.receipts, async () => {

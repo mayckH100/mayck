@@ -5,18 +5,19 @@ import { APP_VERSION, CHANGELOG, compareVersions, unseenEntries } from '../chang
 describe('changelog / versão', () => {
   it('APP_VERSION igual ao package.json e com entrada no changelog', () => {
     expect(APP_VERSION).toBe(JSON.parse(readFileSync('package.json', 'utf8')).version);
-    expect(APP_VERSION).toBe('2.2.3');
+    expect(APP_VERSION).toBe('2.2.4');
     expect(CHANGELOG[0].versao).toBe(APP_VERSION);
   });
   it('mostra só o que ainda não foi visto', () => {
     expect(compareVersions('2.1.0', '2.0.9')).toBeGreaterThan(0);
-    expect(unseenEntries('2.0.0').map((e) => e.versao)).toEqual(['2.2.3', '2.2.2', '2.2.1', '2.2.0', '2.1.1', '2.1.0']);
-    expect(unseenEntries('2.1.0').map((e) => e.versao)).toEqual(['2.2.3', '2.2.2', '2.2.1', '2.2.0', '2.1.1']);
-    expect(unseenEntries('2.1.1').map((e) => e.versao)).toEqual(['2.2.3', '2.2.2', '2.2.1', '2.2.0']);
-    expect(unseenEntries('2.2.0').map((e) => e.versao)).toEqual(['2.2.3', '2.2.2', '2.2.1']);
-    expect(unseenEntries('2.2.1').map((e) => e.versao)).toEqual(['2.2.3', '2.2.2']);
-    expect(unseenEntries('2.2.2').map((e) => e.versao)).toEqual(['2.2.3']);
-    expect(unseenEntries('2.2.3')).toEqual([]);
+    expect(unseenEntries('2.0.0').map((e) => e.versao)).toEqual(['2.2.4', '2.2.3', '2.2.2', '2.2.1', '2.2.0', '2.1.1', '2.1.0']);
+    expect(unseenEntries('2.1.0').map((e) => e.versao)).toEqual(['2.2.4', '2.2.3', '2.2.2', '2.2.1', '2.2.0', '2.1.1']);
+    expect(unseenEntries('2.1.1').map((e) => e.versao)).toEqual(['2.2.4', '2.2.3', '2.2.2', '2.2.1', '2.2.0']);
+    expect(unseenEntries('2.2.0').map((e) => e.versao)).toEqual(['2.2.4', '2.2.3', '2.2.2', '2.2.1']);
+    expect(unseenEntries('2.2.1').map((e) => e.versao)).toEqual(['2.2.4', '2.2.3', '2.2.2']);
+    expect(unseenEntries('2.2.2').map((e) => e.versao)).toEqual(['2.2.4', '2.2.3']);
+    expect(unseenEntries('2.2.3').map((e) => e.versao)).toEqual(['2.2.4']);
+    expect(unseenEntries('2.2.4')).toEqual([]);
     expect(unseenEntries(null).map((e) => e.versao)).toEqual([APP_VERSION]);
   });
 });

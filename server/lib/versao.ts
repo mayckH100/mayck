@@ -5,7 +5,7 @@ import { readFileSync } from 'node:fs';
 let cached: { app: string; versao: string; commit: string } | null = null;
 export function versaoInfo() {
   if (cached) return cached;
-  let versao = '2.2.3';
+  let versao = '2.2.4';
   try { versao = JSON.parse(readFileSync('package.json', 'utf8')).version ?? versao; } catch { /* mantém */ }
   let commit = process.env.RENDER_GIT_COMMIT || process.env.GIT_COMMIT || '';
   if (!commit) { try { commit = execSync('git rev-parse HEAD', { stdio: ['ignore', 'pipe', 'ignore'] }).toString().trim(); } catch { commit = 'desconhecido'; } }

@@ -2,10 +2,20 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.2.3';
+export const APP_VERSION = '2.2.4';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.2.4',
+    data: '2026-12-01',
+    titulo: 'Parcelas pagas: ver comprovante e reabrir',
+    itens: [
+      'Parcela paga agora tem os botões "Ver comprovante" e "Voltar para em aberto".',
+      'Voltar para em aberto apaga os pagamentos e comprovantes daquela parcela (com confirmação).',
+      'Na edição da conta, as parcelas pagas também têm "Comprovante" e "Em aberto".',
+    ],
+  },
   {
     versao: '2.2.3',
     data: '2026-12-01',
