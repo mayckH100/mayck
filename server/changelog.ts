@@ -21,12 +21,19 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
-    versao: '1.61.1',
+    versao: '1.62.0',
     data: '30/11/2026',
-    titulo: 'Novo app da MCK: Minha Caixa Kofre',
+    titulo: 'Novo app MCK ROTAS e valor da parcela no financeiro',
     itens: [
-      'O site da MCK agora apresenta o Minha Caixa Kofre, novo app para organizar contas a pagar, boletos e receitas, com aviso de vencimento e limite de gastos por e-mail.',
-      'Custa R$ 15 por mês, com teste grátis de 2 dias sem cartão, em minha-caixa-kofre.onrender.com.',
+      'Novo app MCK ROTAS: cadastre a frota (placa, hodômetro, licenciamento e seguro), os motoristas e os locais de coleta e entrega.',
+      'O MCK ROTAS tem cadastro próprio, com o mesmo login e a mesma confirmação por e-mail, e 7 dias grátis sem cartão. Depois do teste, você paga por veículo ativo no mês (R$ 39,90 por veículo).',
+      'Na tela Assinatura do MCK ROTAS você vê os veículos ativos, o preço por veículo e o valor do mês, e paga por Pix ou cartão. Veículos em manutenção ou inativos não entram na conta.',
+      'Sem assinatura do MCK ROTAS, seus dados continuam abertos para consulta e para baixar em planilha; só cadastrar e alterar fica parado até assinar.',
+      'No cadastro do motorista, informe o salário: o app mostra INSS, imposto de renda, outros descontos, o líquido, o FGTS que a empresa paga e a divisão entre adiantamento e saldo, com as datas (tabelas de 2026).',
+      'Monte rotas com motorista, veículo, data e as paradas na ordem. O motorista vê só as rotas dele no celular: inicia, pausa, registra cada coleta ou entrega (feita ou com pendência) e conclui com o km.',
+      'O Painel mostra as rotas do dia, quem está na rua, o km e o frete do mês e avisa CNH, licenciamento e seguro perto de vencer.',
+      'Contas a pagar e a receber: agora dá para informar o valor da parcela e a quantidade, e o sistema calcula o total sozinho.',
+      'O painel de administração da MCK saiu do menu dos apps e ficou separado, com a lista de clientes de todos os apps num só lugar.',
     ],
   },
   {

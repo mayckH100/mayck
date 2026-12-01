@@ -16,7 +16,7 @@ import { automacoesRouter } from './mckmensagem/automacoes/routes.js';
 import { billingRouter, billingWebhookRouter } from './billing/routes.js';
 import { maquininhaWebhookRouter } from './erp/maquininhas/maquininhas.routes.js';
 import { referralRouter, publicReferralRouter } from './billing/referrals.js';
-import { requireMckbotForWrites, requirePlanoCompletoErp } from './billing/guard.js';
+import { requireMckbotForWrites, requirePlanoCompletoErp, requireRotasAssinatura } from './billing/guard.js';
 import { authRouter } from './auth/routes.js';
 import { requireModule } from './lib/permissions.js';
 import { tutorialsRouter } from './tutorials/routes.js';
@@ -44,6 +44,7 @@ import { e2eHooksEnabled, e2eRouter } from './lib/testHooks.js';
 import { outbox } from './lib/mailer.js';
 import { socialRouter, socialCallbackRouter, publicNovidadesRouter } from './social/routes.js';
 import { erpRouter } from './erp/routes.js';
+import { rotasRouter } from './rotas/rotas.routes.js';
 import { CADASTRO_META, loadHtml, rootWantsApp, withPageMeta } from './lib/siteHtml.js';
 import { versaoInfo } from './lib/versao.js';
 import { trustProxySetting } from './lib/clientIp.js';
@@ -189,6 +190,9 @@ export function createApp() {
   app.use('/api/mckmensagem', requireOrg, requireRole('OWNER', 'ADMIN'), requireModule('mensagens'), mckmensagemRouter);
   // MCK ERP: módulo próprio nas permissões da equipe; só com o Plano Completo ativo/teste (exportar os dados continua liberado).
   app.use('/api/erp', requireOrg, requireModule('erp_crm'), requirePlanoCompletoErp, erpRouter);
+  // v1.62.0: MCK ROTAS (frota, rotas, coletas e entregas) é um produto próprio: assinatura MCK ROTAS (por veículo),
+  // plano do Master com o módulo ROTAS, empresa da MCK ou superadmin. Sem ela: leitura liberada, escrita 402.
+  app.use('/api/rotas', requireOrg, requireModule('rotas'), requireRotasAssinatura, rotasRouter);
   // SDR com IA (v1.18.0): Plano Completo (ou plano liberado no Master), empresa da MCK e superadmin.
   // Etapa de qualificação do SDR com IA (v1.20.0): liberada também para quem tem só o MCK Mensagens (guarda própria).
   app.use('/api/sdr/qualificacao', requireOrg, sdrQualificacaoRouter);
