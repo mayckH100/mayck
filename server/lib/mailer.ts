@@ -203,12 +203,14 @@ export function appUrl(req?: Request) {
 }
 
 // ---------- Templates ----------
-export type AppBrand = 'mckbot' | 'mensagem';
+export type AppBrand = 'mckbot' | 'mensagem' | 'rotas';
 const BRANDS: Record<AppBrand, { name: string; color: string; base: string; logo: string }> = {
   mckbot: { name: 'MCKBOT', color: '#d90429', base: '', logo: '/logo-512.png' },
   mensagem: { name: 'MCK Mensagens', color: '#e10a2c', base: '/mensagem', logo: '/mensagem-logo-512.png' },
+  // v1.62.0: MCK ROTAS (produto próprio). Mesmo app do MCKBOT (raiz); depois do login cai em /rotas.
+  rotas: { name: 'MCK ROTAS', color: '#d90429', base: '', logo: '/logo-512.png' },
 };
-export const brandOf = (app: unknown): AppBrand => (app === 'mensagem' ? 'mensagem' : 'mckbot');
+export const brandOf = (app: unknown): AppBrand => (app === 'mensagem' ? 'mensagem' : app === 'rotas' ? 'rotas' : 'mckbot');
 export const appPath = (app: AppBrand, path: string, req?: Request) => `${appUrl(req)}${BRANDS[app].base}${path}`;
 
 const esc = (s: string) => s.replace(/[&<>"']/g, (c) => ({ '&': '&amp;', '<': '&lt;', '>': '&gt;', '"': '&quot;', "'": '&#39;' }[c]!));

@@ -31,6 +31,8 @@ export const MODULES = [
   { id: 'erp_compras', label: 'MCK ERP: compras e produção', app: 'MCKERP' },
   { id: 'erp_financeiro', label: 'MCK ERP: financeiro e fiscal', app: 'MCKERP' },
   { id: 'erp_relatorios', label: 'MCK ERP: relatórios, BI e alertas', app: 'MCKERP' },
+  // v1.62.0: MCK ROTAS (frota, rotas, coletas e entregas).
+  { id: 'rotas', label: 'MCK ROTAS: frota, rotas, coletas e entregas', app: 'MCKROTAS' },
 ] as const;
 export type ModuleId = (typeof MODULES)[number]['id'];
 export const MODULE_IDS = MODULES.map((m) => m.id) as ModuleId[];
@@ -41,8 +43,10 @@ export const moduleLabel = (id: string) => MODULES.find((m) => m.id === id)?.lab
 export const ROLE_MODULES: Record<Role, ModuleId[]> = {
   OWNER: MODULE_IDS,
   ADMIN: MODULE_IDS,
-  AGENT: ['inbox', 'kanban', 'agenda', 'contatos', 'fluxos', 'ia', 'canais', 'relatorios', 'equipe', 'plano', 'automacoes', 'sdr', 'erp_crm', 'erp_vendas', 'erp_estoque', 'erp_compras', 'erp_financeiro', 'erp_relatorios'],
+  AGENT: ['inbox', 'kanban', 'agenda', 'contatos', 'fluxos', 'ia', 'canais', 'relatorios', 'equipe', 'plano', 'automacoes', 'sdr', 'erp_crm', 'erp_vendas', 'erp_estoque', 'erp_compras', 'erp_financeiro', 'erp_relatorios', 'rotas'],
 };
+/** v1.62.0: módulos que o funcionário (AGENT) só tem quando o gestor marca em Equipe (acesso "tudo" não inclui). */
+export const AGENT_SO_LIBERADO: ModuleId[] = ['rotas'];
 /** Pré-seleção do formulário de convite. */
 export const DEFAULT_MODULES: Record<'ADMIN' | 'AGENT', ModuleId[]> = {
   AGENT: ['inbox', 'kanban', 'contatos'],
@@ -69,14 +73,15 @@ export function accessOf(role: Role | null, m: { modules?: string | null; channe
 /** Lista completa de módulos que o membro tem (resolve o nulo para o que o papel permite). */
 export function effectiveModules(role: Role | null, access: Access): ModuleId[] {
   if (!role) return [];
-  return access.modules ?? ROLE_MODULES[role];
+  return access.modules ?? (role === 'AGENT' ? ROLE_MODULES.AGENT.filter((m) => !AGENT_SO_LIBERADO.includes(m)) : ROLE_MODULES[role]);
 }
 
 export function hasModule(req: Request, mod: ModuleId): boolean {
   const a = req.auth;
   if (!a?.role) return false;
   if (a.role === 'OWNER') return true;
-  return !a.modules || a.modules.includes(mod);
+  if (!a.modules) return !(a.role === 'AGENT' && AGENT_SO_LIBERADO.includes(mod));
+  return a.modules.includes(mod);
 }
 
 /** Canais que o membro pode atender (null = todos). */

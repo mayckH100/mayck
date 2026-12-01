@@ -1,6 +1,6 @@
 /**
- * v1.61.0 — Personalizar menu (pedido do dono, 29/11): o proprietário ou administrador esconde apps (MCK ERP, MCKBOT,
- * MCK Mensagens) e itens do menu, separado para "gestores" (proprietário e administradores) e "funcionários".
+ * v1.61.0 — Personalizar menu (pedido do dono, 29/11): o proprietário ou administrador esconde apps (MCK ERP, MCK ROTAS,
+ * MCKBOT, MCK Mensagens) e itens do menu, separado para "gestores" (proprietário e administradores) e "funcionários".
  * É só aparência: quem pode o quê continua em Equipe (permissões por módulo, conferidas no servidor).
  * Lógica pura (sem Node e sem React): usada pelo servidor, pela tela e pelos testes.
  *
@@ -8,10 +8,11 @@
  */
 export type GrupoLayout = 'gestores' | 'funcionarios';
 export type LayoutMenu = { ocultar: Record<string, GrupoLayout[]> };
-export const APPS_LAYOUT = ['erp', 'bot', 'msg'] as const;
+export const APPS_LAYOUT = ['erp', 'rotas', 'bot', 'msg'] as const;
 export const LAYOUT_VAZIO: LayoutMenu = { ocultar: {} };
 
-const CHAVE = /^(app:(erp|bot|msg)|(erp|bot|msg):\/[\w\-/]{0,80})$/;
+// v1.62.0: + MCK ROTAS (app:rotas, rotas:/rotas/...).
+const CHAVE = /^(app:(erp|rotas|bot|msg)|(erp|rotas|bot|msg):\/[\w\-/]{0,80})$/;
 
 /** Grupo da pessoa pelo papel: proprietário e administrador = gestores; atendente/funcionário = funcionarios. */
 export const grupoDoPapel = (role: string | null | undefined): GrupoLayout => (role === 'OWNER' || role === 'ADMIN' ? 'gestores' : 'funcionarios');
