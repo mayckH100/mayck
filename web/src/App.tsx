@@ -5,7 +5,7 @@ import { get } from './api';
 import { Loading, useApi } from './ui';
 import { MODULOS, acaoDaRota, gruposComunsVisiveis, moduloDaRota, modulosVisiveis, rotaAtiva, secaoDaRota, type Modulo, type ModuloId, type NavItem } from './modulos';
 import { AcaoDoTopo, MenuConta, ModuloTitulo } from './Topo';
-import { Login, Register, AcceptInvite, NoOrg, Forgot, Reset, Verify, Completar } from './pages/Auth';
+import { Login, Register, RegisterRotas, AcceptInvite, NoOrg, Forgot, Reset, Verify, Completar } from './pages/Auth';
 import { InstallButton } from './pwa';
 import Dashboard from './pages/Dashboard';
 import Inbox from './pages/Inbox';
@@ -27,6 +27,7 @@ import Audit from './pages/Audit';
 import Profile from './pages/Profile';
 import Guide from './pages/Guide';
 import Master from './pages/Master';
+import MasterLayout from './pages/MasterLayout';
 import ErpPainel from './erp/crm/Painel';
 import ErpFunil from './erp/crm/Funil';
 import ErpClientes from './erp/crm/Clientes';
@@ -57,6 +58,14 @@ import ErpAlertas from './erp/alertas/Alertas';
 import ErpDocumentosImpressos from './erp/documentos/DocumentosImpressos';
 import ErpDocumentosEmpresa from './erp/empresa/DocumentosEmpresa';
 import PersonalizarMenu from './pages/PersonalizarMenu';
+import RotasPainel from './rotas/Painel';
+import RotasLista from './rotas/Rotas';
+import RotaDetalhe from './rotas/Rota';
+import RotasVeiculos from './rotas/Veiculos';
+import RotasMotoristas from './rotas/Motoristas';
+import RotasLocais from './rotas/Locais';
+import RotasAssinatura from './rotas/Assinatura';
+import RotasGate from './rotas/RotasGate';
 import { ErpAbas, ROTAS_ANTIGAS } from './erp/ErpNav';
 import ErpGate from './erp/ErpGate';
 import Tutorials from './Tutorials';
@@ -124,7 +133,8 @@ function SubscriptionBanner() {
     window.addEventListener('mck:payment-required', h);
     return () => window.removeEventListener('mck:payment-required', h);
   }, []);
-  if (loc.pathname.startsWith('/plano') || loc.pathname.startsWith('/master')) return null;
+  // v1.62.0: no MCK ROTAS (produto próprio) vale o aviso do MCK ROTAS, não o do MCKBOT.
+  if (loc.pathname.startsWith('/plano') || loc.pathname.startsWith('/master') || loc.pathname === '/rotas' || loc.pathname.startsWith('/rotas/')) return null;
   const sub = me?.subscriptions?.find((s) => s.product === 'MCKBOT');
   const inactive = sub && !sub.active;
   if (!inactive && !apiMsg) return null;
@@ -228,6 +238,8 @@ function Shell({ children }: { children: ReactNode }) {
   const atual = modulos.find((m) => m.id === rota.id) ?? { ...MODULOS.find((m) => m.id === rota.id)!, items: [] };
   const secao = secaoDaRota(loc.pathname);
   const naErp = loc.pathname === '/erp' || loc.pathname.startsWith('/erp/');
+  // v1.62.0: MCK ROTAS é produto próprio (assinatura por veículo): aviso próprio (RotasGate), sem as abas do ERP.
+  const naRotas = loc.pathname === '/rotas' || loc.pathname.startsWith('/rotas/');
   useEffect(() => { setOpen(false); }, [loc.pathname]);
   return (
     <div className="app">
@@ -250,7 +262,7 @@ function Shell({ children }: { children: ReactNode }) {
             <MenuConta />
           </div>
         </header>
-        {channels.data && !connected && !loc.pathname.startsWith('/canais') && !naErp && (
+        {channels.data && !connected && !loc.pathname.startsWith('/canais') && !naErp && !naRotas && (
           <div className="alert warn" style={{ margin: '12px 24px 0', borderRadius: 10 }}>
             WhatsApp <strong>não conectado</strong>: nenhuma mensagem será enviada até você configurar a WhatsApp Cloud API. <NavLink to="/canais">Configurar canal →</NavLink>
           </div>
@@ -262,7 +274,7 @@ function Shell({ children }: { children: ReactNode }) {
         <SubscriptionGate app="mckbot" />
         <Announcements app="mckbot" />
         <NovidadeBanner />
-        <main className="content">{naErp ? <ErpGate><ErpAbas />{children}</ErpGate> : children}</main>
+        <main className="content">{naErp ? <ErpGate><ErpAbas />{children}</ErpGate> : naRotas ? <RotasGate>{children}</RotasGate> : children}</main>
       </div>
     </div>
   );
@@ -277,6 +289,11 @@ export default function App() {
         <Route path="/login" element={<Login />} />
         <Route path="/entrar" element={<Login />} />
         <Route path="/cadastro" element={<Register />} />
+        {/* v1.62.0: MCK ROTAS (produto próprio): cadastro e entrada com a marca dele; depois de entrar cai em /rotas. */}
+        <Route path="/rotas/cadastro" element={<RegisterRotas />} />
+        <Route path="/rotas/login" element={<Login rotas />} />
+        <Route path="/rotas/entrar" element={<Login rotas />} />
+        <Route path="/rotas/*" element={<Navigate to="/rotas/login" replace />} />
         <Route path="/esqueci-senha" element={<Forgot />} />
         <Route path="/redefinir-senha" element={<Reset />} />
         <Route path="/verificar-email" element={<Verify />} />
@@ -307,6 +324,12 @@ export default function App() {
       <Route path="/login" element={<Navigate to="/" replace />} />
       <Route path="/entrar" element={<Navigate to="/" replace />} />
       <Route path="/cadastro" element={<Navigate to="/" replace />} />
+      <Route path="/rotas/cadastro" element={<Navigate to="/rotas" replace />} />
+      <Route path="/rotas/login" element={<Navigate to="/rotas" replace />} />
+      <Route path="/rotas/entrar" element={<Navigate to="/rotas" replace />} />
+      {/* v1.62.0: Painel Master central, fora dos apps (layout próprio, só superadmin). */}
+      <Route path="/master" element={<MasterLayout><Master /></MasterLayout>} />
+      <Route path="/master/clientes/:orgId" element={<MasterLayout><Master /></MasterLayout>} />
       <Route path="*" element={
         <Shell>
           <Routes>
@@ -379,12 +402,19 @@ export default function App() {
             <Route path="/erp/relatorios" element={<RelatoriosErp />} />
             {Object.keys(ROTAS_ANTIGAS).map((de) => <Route key={de} path={de} element={<RedirecionaErp />} />)}
             <Route path="/erp/*" element={<Navigate to="/erp" replace />} />
+            <Route path="/rotas" element={<RotasPainel />} />
+            <Route path="/rotas/rotas" element={<RotasLista key="todas" />} />
+            <Route path="/rotas/minhas" element={<RotasLista key="minhas" />} />
+            <Route path="/rotas/rotas/:id" element={<RotaDetalhe />} />
+            <Route path="/rotas/veiculos" element={<RotasVeiculos />} />
+            <Route path="/rotas/motoristas" element={<RotasMotoristas />} />
+            <Route path="/rotas/locais" element={<RotasLocais />} />
+            <Route path="/rotas/assinatura" element={<RotasAssinatura />} />
+            <Route path="/rotas/*" element={<Navigate to="/rotas" replace />} />
             <Route path="/relatorios" element={<Reports />} />
             <Route path="/equipe" element={<Team />} />
             <Route path="/plano" element={<Plan />} />
             <Route path="/assinatura" element={<Navigate to="/plano" replace />} />
-            <Route path="/master" element={<Master />} />
-            <Route path="/master/clientes/:orgId" element={<Master />} />
             <Route path="/auditoria" element={<Audit />} />
             <Route path="/perfil" element={<Profile />} />
             <Route path="/personalizar-menu" element={<PersonalizarMenu />} />

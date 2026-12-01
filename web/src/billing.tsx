@@ -9,9 +9,10 @@ export const STATUSES: SubStatus[] = ['ATIVA', 'TRIAL', 'VENCIDA', 'BLOQUEADA'];
 
 /** Nomes padrão (fallback). Os exibidos vêm do Master (v1.25.0): /billing/status → plans, /public/plans → label. */
 export const PRODUCT_LABEL: Record<PlanProduct, string> = { MCKBOT: 'MCKBOT', MCKMENSAGEM: 'MCKMENSAGEM', COMBO: 'Plano Completo: MCK ERP + MCKBOT + MCK Mensagens' };
-export type PlanModule = 'MCKBOT' | 'MCKMENSAGEM' | 'ERP';
-export const PLAN_MODULES: PlanModule[] = ['MCKBOT', 'MCKMENSAGEM', 'ERP'];
-export const MODULE_LABEL: Record<PlanModule, string> = { MCKBOT: 'MCKBOT', MCKMENSAGEM: 'MCK Mensagens', ERP: 'MCK ERP' };
+export type PlanModule = 'MCKBOT' | 'MCKMENSAGEM' | 'ERP' | 'ROTAS';
+/** v1.62.0: ROTAS = o plano também libera o MCK ROTAS (vendido à parte, por veículo; padrão: nenhum plano). */
+export const PLAN_MODULES: PlanModule[] = ['MCKBOT', 'MCKMENSAGEM', 'ERP', 'ROTAS'];
+export const MODULE_LABEL: Record<PlanModule, string> = { MCKBOT: 'MCKBOT', MCKMENSAGEM: 'MCK Mensagens', ERP: 'MCK ERP', ROTAS: 'MCK ROTAS' };
 /** Plano como o Master configurou (v1.25.0). apps = assinaturas que ele renova. */
 /** v1.27.0: promoção de entrada do Plano Completo (vem do servidor; o preço cobrado é sempre calculado lá). */
 export interface IntroOfferInfo { plan: PlanProduct; cycle: 'MENSAL'; priceCents: number; months: number; regularPriceCents: number; newCustomersOnly: boolean; text: string; /** v1.52.0: nome da promoção do 1º mês (ex.: Black Friday MCK). */ label?: string; code?: string | null; until?: string | null; eligible?: boolean; monthsUsed?: number; monthsLeft?: number }

@@ -1,5 +1,7 @@
 /**
- * Módulos do app (MCK ERP, MCKBOT, MCK Mensagens, Painel Master) e o que o topo e o menu mostram em cada rota.
+ * Módulos do app (MCK ERP, MCK ROTAS, MCKBOT, MCK Mensagens) e o que o topo e o menu mostram em cada rota.
+ * v1.62.0: o Painel Master saiu do seletor de módulos: é um painel central próprio em /master (layout próprio, só
+ * superadmin), com link discreto no Perfil.
  * Pedido do dono (08/11): "a interface superior deve ser o módulo que está sendo usado, vamos deixar mais limpo o layout".
  * Lógica pura (sem React) para poder ser testada em tests/unit/modulos.test.ts.
  */
@@ -8,9 +10,25 @@ import { ERP_ITENS } from './erp/ErpNav';
 import { grupoDoPapel, ocultoPara, type LayoutMenu } from '../../server/lib/layoutMenu';
 
 export type NavItem = { to: string; label: string; icon?: string; roles?: Role[]; superAdmin?: boolean; module?: string; sub?: string; href?: string; end?: boolean; /** v1.35.0: subitem (aparece recuado abaixo do item pai). */ pai?: string };
-export type ModuloId = 'erp' | 'bot' | 'msg' | 'master';
+export type ModuloId = 'erp' | 'rotas' | 'bot' | 'msg';
+const IDS: ModuloId[] = ['erp', 'rotas', 'bot', 'msg'];
+/** Último módulo guardado no navegador (versões antigas podiam guardar 'master'): só vale se ainda existir. */
+export const moduloValido = (v: unknown): ModuloId | null => (IDS.includes(v as ModuloId) ? (v as ModuloId) : null);
 export interface Modulo { id: ModuloId; label: string; icon: string; home: string; href?: string; items: NavItem[] }
 export interface Grupo { id: string; label: string; icon: string; items: NavItem[] }
+
+const GESTOR: Role[] = ['OWNER', 'ADMIN'];
+/** v1.62.0: itens do menu do MCK ROTAS. */
+export const ROTAS_ITENS: NavItem[] = [
+  { to: '/rotas', label: 'Painel', icon: '◧', end: true, module: 'rotas', roles: GESTOR },
+  { to: '/rotas/rotas', label: 'Rotas', icon: '⛟', module: 'rotas', roles: GESTOR },
+  { to: '/rotas/minhas', label: 'Minhas rotas', icon: '⛟', module: 'rotas', roles: ['AGENT'] },
+  { to: '/rotas/veiculos', label: 'Veículos', icon: '▣', module: 'rotas', roles: GESTOR },
+  { to: '/rotas/motoristas', label: 'Motoristas', icon: '☺', module: 'rotas', roles: GESTOR },
+  { to: '/rotas/locais', label: 'Locais', icon: '⌖', module: 'rotas', roles: GESTOR },
+  // v1.62.0: MCK ROTAS é produto próprio (por veículo ativo).
+  { to: '/rotas/assinatura', label: 'Assinatura', icon: '◈', module: 'rotas', roles: GESTOR },
+];
 
 /** Os produtos, na ordem do menu. MCK Mensagens é outro app (/mensagem/): aqui é só o atalho. */
 export const MODULOS: Modulo[] = [
@@ -19,6 +37,9 @@ export const MODULOS: Modulo[] = [
     { to: '/erp/relatorios', label: 'Relatórios', module: 'erp_relatorios' },
     { to: '/erp/funcionarios', label: 'Funcionários', module: 'equipe', roles: ['OWNER', 'ADMIN'] },
   ] },
+  // v1.62.0: MCK ROTAS (frota, motoristas, locais, rotas). Cadastros só para proprietário/administrador;
+  // o funcionário (motorista) vê só "Minhas rotas".
+  { id: 'rotas', label: 'MCK ROTAS', icon: '⛟', home: '/rotas', items: ROTAS_ITENS },
   { id: 'bot', label: 'MCKBOT', icon: '✉', home: '/', items: [
     { to: '/', label: 'Visão geral', icon: '◧', end: true },
     { to: '/inbox', module: 'inbox', label: 'Inbox', icon: '✉', sub: 'Atendimento' },
@@ -34,9 +55,6 @@ export const MODULOS: Modulo[] = [
   ] },
   { id: 'msg', label: 'MCK Mensagens', icon: '✆', home: '/mensagem/', href: '/mensagem/', items: [
     { to: '/mensagem/', href: '/mensagem/', label: 'Abrir MCK Mensagens ↗', icon: '↗', roles: ['OWNER', 'ADMIN'], module: 'mensagens|automacoes' },
-  ] },
-  { id: 'master', label: 'Painel Master', icon: '♛', home: '/master', items: [
-    { to: '/master', label: 'Painel Master', icon: '♛', superAdmin: true },
   ] },
 ];
 
@@ -70,8 +88,8 @@ export const itemVisivel = (n: NavItem, a: Acesso) =>
 /** Módulos que a pessoa enxerga (com pelo menos um item liberado), já com os itens filtrados. */
 export function modulosVisiveis(a: Acesso): Modulo[] {
   return MODULOS
-    .filter((m) => m.id === 'master' || !ocultoNoLayout(a, `app:${m.id}`))
-    .map((m) => ({ ...m, items: m.items.filter((i) => itemVisivel(i, a) && (m.id === 'master' || !ocultoNoLayout(a, `${m.id}:${i.to}`))) }))
+    .filter((m) => !ocultoNoLayout(a, `app:${m.id}`))
+    .map((m) => ({ ...m, items: m.items.filter((i) => itemVisivel(i, a) && !ocultoNoLayout(a, `${m.id}:${i.to}`)) }))
     .filter((m) => m.items.length);
 }
 export function gruposComunsVisiveis(a: Acesso): Grupo[] {
@@ -81,10 +99,11 @@ export function gruposComunsVisiveis(a: Acesso): Grupo[] {
 export const rotaAtiva = (to: string, end: boolean | undefined, path: string) =>
   (end || to === '/' ? path === to : path === to || path.startsWith(`${to}/`));
 
-/** A rota pertence a um módulo (erp, bot, master) ou é comum (gestão/conta), quando vale o último módulo usado. */
-export function moduloDaRota(path: string, ultimo: ModuloId | null = null): { id: ModuloId; comum: boolean } {
+/** A rota pertence a um módulo (erp, rotas, bot) ou é comum (gestão/conta), quando vale o último módulo usado. */
+export function moduloDaRota(path: string, ultimoGuardado: ModuloId | string | null = null): { id: ModuloId; comum: boolean } {
+  const ultimo = moduloValido(ultimoGuardado);
   if (path === '/erp' || path.startsWith('/erp/')) return { id: 'erp', comum: false };
-  if (path === '/master' || path.startsWith('/master/')) return { id: 'master', comum: false };
+  if (path === '/rotas' || path.startsWith('/rotas/')) return { id: 'rotas', comum: false };
   const comum = GRUPOS_COMUNS.some((g) => g.items.some((i) => rotaAtiva(i.to, i.end, path))) || path in EXTRAS;
   if (comum) return { id: ultimo && ultimo !== 'msg' ? ultimo : 'bot', comum: true };
   return { id: 'bot', comum: false };

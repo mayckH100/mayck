@@ -40,7 +40,7 @@ export async function api<T = any>(path: string, opts: { method?: string; body?:
     if (res.status === 401 && !path.startsWith('/auth/')) window.dispatchEvent(new Event('mck:unauthorized'));
     // 402 = assinatura inativa (vencida/bloqueada): avisa o app para mostrar o banner e levar à Assinatura.
     // ERP/SDR fora do Plano Completo (code ERP_PLANO_COMPLETO / SDR_PLANO) não é assinatura vencida: a tela mostra o próprio aviso.
-    if (res.status === 402 && data?.code !== 'ERP_PLANO_COMPLETO' && data?.code !== 'SDR_PLANO') window.dispatchEvent(new CustomEvent('mck:payment-required', { detail: data?.error ?? null }));
+    if (res.status === 402 && data?.code !== 'ERP_PLANO_COMPLETO' && data?.code !== 'SDR_PLANO' && data?.code !== 'ROTAS_ASSINATURA') window.dispatchEvent(new CustomEvent('mck:payment-required', { detail: data?.error ?? null }));
     const details = data?.details;
     let msg = data?.error ?? FRIENDLY[res.status] ?? `Erro ${res.status}`;
     if (Array.isArray(details) && details.length) msg += ': ' + details.join('; ');
@@ -74,7 +74,7 @@ export async function upload<T = any>(path: string, file: File | Blob, name?: st
   const data = await res.json().catch(() => null);
   if (!res.ok) {
     // ERP/SDR fora do Plano Completo (code ERP_PLANO_COMPLETO / SDR_PLANO) não é assinatura vencida: a tela mostra o próprio aviso.
-    if (res.status === 402 && data?.code !== 'ERP_PLANO_COMPLETO' && data?.code !== 'SDR_PLANO') window.dispatchEvent(new CustomEvent('mck:payment-required', { detail: data?.error ?? null }));
+    if (res.status === 402 && data?.code !== 'ERP_PLANO_COMPLETO' && data?.code !== 'SDR_PLANO' && data?.code !== 'ROTAS_ASSINATURA') window.dispatchEvent(new CustomEvent('mck:payment-required', { detail: data?.error ?? null }));
     throw new ApiError(data?.error ?? FRIENDLY[res.status] ?? `Erro ${res.status}`, res.status, data?.details);
   }
   return data as T;
@@ -98,7 +98,8 @@ export async function postBlob(path: string, body: unknown, o: { timeoutMs?: num
   }
   if (!res.ok) {
     const data = await res.json().catch(() => null);
-    if (res.status === 402) window.dispatchEvent(new CustomEvent('mck:payment-required', { detail: data?.error ?? null }));
+    // v1.62.0: MCK ROTAS sem assinatura tem aviso próprio (não é o pop-up do MCKBOT).
+    if (res.status === 402 && data?.code !== 'ROTAS_ASSINATURA') window.dispatchEvent(new CustomEvent('mck:payment-required', { detail: data?.error ?? null }));
     throw new ApiError(data?.error ?? FRIENDLY[res.status] ?? `Erro ${res.status}`, res.status, data?.details);
   }
   return res.blob();
