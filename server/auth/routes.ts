@@ -25,6 +25,7 @@ import { parseDocumento, normalizeCelular, maskDocumento, maskCelular, onlyDigit
 import { checkSignupEmail } from '../lib/emailCheck.js';
 import { randomInt, timingSafeEqual } from 'node:crypto';
 import { registerReferral, validReferralCode } from '../billing/referrals.js';
+import { startRotasTrial } from '../billing/rotasProduto.js';
 
 export const authRouter = Router();
 authRouter.use(securityRouter); // 2FA e sessões ativas
@@ -130,7 +131,7 @@ const signupBody = z.object({
   orgName: z.string().trim().min(2, 'Informe o nome da empresa').max(100),
   documento: z.string().max(30).optional(),
   celular: z.string().max(30).optional(),
-  app: z.enum(['mckbot', 'mensagem']).optional(),
+  app: z.enum(['mckbot', 'mensagem', 'rotas']).optional(),
   // Código do link "Indique e ganhe" (/cadastro?indica=CODIGO). Opcional; código inválido é ignorado.
   indica: z.string().max(40).optional(),
 });
@@ -208,6 +209,8 @@ authRouter.post('/register/confirm', loginIpLimiter, ah(async (req, res) => {
   if (p.referralCode) await registerReferral(org.id, p.referralCode, { email: user.email, celular: user.celular, documento: user.documento });
   const csrf = await createSession(res, req, user.id, org.id);
   const app = brandOf(p.app);
+  // v1.62.0: cadastro pelo MCK ROTAS já começa o teste grátis do MCK ROTAS (sem cartão).
+  if (app === 'rotas') await startRotasTrial(org.id, user.id);
   await trackDevice(req, res, user, org.id, app, false);
   await audit(req, 'auth.register', { orgId: org.id, userId: user.id, entity: 'user', entityId: user.id, meta: { emailVerified: true, documento: 'informado', celular: 'informado' } });
   sendMailLater(welcomeMail({ to: user.email, name: user.name, app, req }));
@@ -502,7 +505,7 @@ const FORGOT_MSG = 'Se existir uma conta com estes dados, enviamos um link para 
 
 authRouter.post('/forgot', forgotIpLimiter, forgotLimiter, ah(async (req, res) => {
   // Aceita e-mail, CPF, CNPJ ou celular; o link vai sempre para o e-mail cadastrado da conta.
-  const parsed = z.object({ identifier: z.string().trim().min(1).max(200).optional(), email: z.string().trim().max(200).optional(), app: z.enum(['mckbot', 'mensagem']).optional() }).parse(req.body);
+  const parsed = z.object({ identifier: z.string().trim().min(1).max(200).optional(), email: z.string().trim().max(200).optional(), app: z.enum(['mckbot', 'mensagem', 'rotas']).optional() }).parse(req.body);
   const identifier = parsed.identifier ?? parsed.email ?? '';
   if (!identifier) throw badRequest('Informe seu e-mail, CPF/CNPJ ou celular.');
   checkIdentifierFormat(identifier);
@@ -533,7 +536,7 @@ authRouter.get('/reset/:token', loginIpLimiter, ah(async (req, res) => {
 }));
 
 authRouter.post('/reset', loginIpLimiter, loginLimiter, ah(async (req, res) => {
-  const body = z.object({ token: z.string().min(20).max(200), password, app: z.enum(['mckbot', 'mensagem']).optional() }).parse(req.body);
+  const body = z.object({ token: z.string().min(20).max(200), password, app: z.enum(['mckbot', 'mensagem', 'rotas']).optional() }).parse(req.body);
   const row = await consumeToken(body.token, 'RESET_PASSWORD');
   if (!row) throw new HttpError(400, 'Link inválido ou expirado. Peça um novo em "Esqueci minha senha".');
   // Nova senha também desbloqueia a conta (quem recebeu o link no e-mail provou ser o dono).
