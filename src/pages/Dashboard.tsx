@@ -3,7 +3,12 @@ import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, T
 import { db } from '../lib/db';
 import { formatBRL } from '../lib/money';
 import { addDays, formatBR, monthLabel, todayISO } from '../lib/dates';
-import { incomeOccurrences, monthlySummary, nextMonths } from '../lib/projection';
+import { monthlySummary, nextMonths } from '../lib/projection';
+import { upcomingIncomes } from '../lib/incomeSchedule';
+import { IncomeForm } from './Incomes';
+import { Chevron } from '../components/ListRow';
+import { useState } from 'react';
+import type { Income } from '../lib/db';
 import { InstallmentRow } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
@@ -14,6 +19,7 @@ const compact = (cents: number) =>
 
 export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }) {
   const { newBill } = useActions();
+  const [editingIncome, setEditingIncome] = useState<Income | null>(null);
   const incomes = useLiveQuery(() => db.incomes.toArray(), []);
   const receipts = useLiveQuery(() => db.incomeReceipts.toArray(), []);
   const installments = useLiveQuery(() => db.installments.toArray(), []);
@@ -32,11 +38,7 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
     .filter((i) => i.paid === 0 && i.dueDate <= addDays(today, 30))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
     .slice(0, 8);
-  const nextIncomes = incomes
-    .flatMap((i) => incomeOccurrences(i, today, addDays(today, 30), receipts))
-    .filter((o) => !o.received)
-    .sort((a, b) => a.date.localeCompare(b.date))
-    .slice(0, 4);
+  const nextIncomes = upcomingIncomes(incomes, receipts, today);
   const chartData = summary.map((s) => ({
     mes: monthLabel(s.month), Receber: s.receber / 100, Pagar: s.pagar / 100, 'Saldo acumulado': s.acumulado / 100,
   }));
@@ -120,14 +122,21 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
           </div>
           <ul className="list">
             {nextIncomes.map((o) => (
-              <li className="item" key={`${o.income.id}-${o.date}`}>
-                <div className="item-main"><span className="item-title">{o.income.description}</span><span className="item-sub">{formatBR(o.date)}</span></div>
-                <span className="item-amount pos">{formatBRL(o.income.amountCents)}</span>
+              <li className="item tappable" key={`${o.income.id}-${o.date}`}>
+                <button className="row-tap" onClick={() => setEditingIncome(o.income)} aria-label={`Abrir ${o.income.description}`}>
+                  <span className="item-main">
+                    <span className="item-title">{o.income.description}</span>
+                    <span className="item-sub">{o.future && <span className="item-future">1º recebimento · </span>}{formatBR(o.date)}</span>
+                  </span>
+                  <span className="item-amount pos">{formatBRL(o.income.amountCents)}</span>
+                  <Chevron />
+                </button>
               </li>
             ))}
           </ul>
         </div>
       )}
+      {editingIncome && <IncomeForm income={editingIncome} onClose={() => setEditingIncome(null)} />}
     </section>
   );
 }

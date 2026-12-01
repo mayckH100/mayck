@@ -112,3 +112,20 @@ export function DateInput({ value, onChange, ariaLabel }: { value: string; onCha
     </div>
   );
 }
+
+/** Confirmação dentro do app (no lugar do confirm() do navegador), com botões grandes. */
+export function ConfirmDialog({ title, children, confirmLabel, onConfirm, onCancel, danger = true }: {
+  title: string; children: ReactNode; confirmLabel: string; onConfirm: () => void | Promise<void>; onCancel: () => void; danger?: boolean;
+}) {
+  const [busy, setBusy] = useState(false);
+  return (
+    <Modal title={title} onClose={onCancel}
+      footer={<>
+        <button className="btn ghost" onClick={onCancel} disabled={busy}>Cancelar</button>
+        <button className={`btn ${danger ? 'danger-solid' : 'primary'}`} disabled={busy}
+          onClick={async () => { setBusy(true); try { await onConfirm(); } finally { setBusy(false); } }}>{confirmLabel}</button>
+      </>}>
+      <div className="confirm-body">{children}</div>
+    </Modal>
+  );
+}

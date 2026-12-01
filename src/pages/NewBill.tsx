@@ -1,28 +1,43 @@
 import { useMemo, useState } from 'react';
-import { db } from '../lib/db';
+import { db, type Bill, type Installment } from '../lib/db';
+import { deleteBill, mergeWithPaid, planFromInstallments, saveBillEdit, type EditDraft } from '../lib/billEdit';
 import { planInstallments, sumCents, type AmountMode, type InstallmentDraft } from '../lib/installments';
 import { formatBRL } from '../lib/money';
 import { formatBR, isValidISO, todayISO } from '../lib/dates';
 import type { BoletoInfo } from '../lib/boleto';
 import { BoletoReader } from '../components/BoletoReader';
-import { DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
+import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
 import { CATEGORIES } from '../lib/categories';
 
-export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => void; startWithBoleto?: boolean }) {
-  const [description, setDescription] = useState('');
-  const [category, setCategory] = useState('');
+/** Editar conta: mesmos campos do cadastro, com as parcelas já pagas preservadas. */
+export function EditBill({ bill, installments, onClose }: { bill: Bill; installments: Installment[]; onClose: () => void }) {
+  return <NewBill onClose={onClose} edit={{ bill, installments }} />;
+}
+
+export function NewBill({ onClose, startWithBoleto = false, edit }: {
+  onClose: () => void; startWithBoleto?: boolean; edit?: { bill: Bill; installments: Installment[] };
+}) {
+  const initial = useMemo(() => (edit ? planFromInstallments(edit.installments) : null), [edit]);
+  const paidCount = edit?.installments.filter((i) => i.paid).length ?? 0;
+  const [description, setDescription] = useState(edit?.bill.description ?? '');
+  const [category, setCategory] = useState(edit?.bill.category ?? '');
   /** Valor digitado: da parcela ou total, conforme o modo. */
-  const [amount, setAmount] = useState<number | null>(null);
-  const [count, setCount] = useState(1);
+  const [amount, setAmount] = useState<number | null>(initial?.amountCents ?? null);
+  const [count, setCount] = useState(initial?.count ?? 1);
   /** Escolha do cliente; sem escolha, o padrão com mais de 1 parcela é "valor da parcela". À vista é sempre o valor da conta. */
-  const [chosenMode, setChosenMode] = useState<AmountMode | null>(null);
+  const [chosenMode, setChosenMode] = useState<AmountMode | null>(initial?.mode ?? null);
+  const [bankName, setBankName] = useState(edit?.bill.bankName ?? '');
+  const [boletoLine, setBoletoLine] = useState(edit?.bill.boletoLine ?? '');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const mode: AmountMode = count > 1 ? chosenMode ?? 'parcela' : 'total';
   /** Total esperado da conta (parcela × nº de parcelas, ou o total digitado). */
   const total = amount == null ? null : mode === 'parcela' ? amount * count : amount;
-  const [firstDue, setFirstDue] = useState(todayISO());
+  const [firstDue, setFirstDue] = useState(initial?.firstDue || todayISO());
   const [showBoleto, setShowBoleto] = useState(startWithBoleto);
   const [boleto, setBoleto] = useState<BoletoInfo | null>(null);
-  const [preview, setPreview] = useState<InstallmentDraft[] | null>(null);
+  const [preview, setPreview] = useState<EditDraft[] | null>(null);
+  /** Plano igual ao salvo: na edição, mantém os valores e datas ajustados à mão em cada parcela. */
+  const unchangedPlan = !!initial && amount === initial.amountCents && count === initial.count && firstDue === initial.firstDue && mode === initial.mode;
   const [error, setError] = useState('');
 
   const perInstallment = useMemo(() => {
@@ -39,6 +54,8 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
 
   const onBoleto = (i: BoletoInfo) => {
     setBoleto(i);
+    setBoletoLine(i.line);
+    setBankName(i.bankName ?? i.segment ?? '');
     if (i.amountCents != null) setAmount(i.amountCents);
     if (i.dueDate) setFirstDue(i.dueDate);
     setCount(1);
@@ -51,7 +68,11 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
     if (!amount || amount <= 0) return setError(mode === 'parcela' ? 'Informe o valor da parcela.' : count > 1 ? 'Informe o valor total.' : 'Informe o valor.');
     if (!isValidISO(firstDue)) return setError('Informe a data do 1º vencimento.');
     try {
-      setPreview(planInstallments(mode, amount, count, firstDue));
+      if (!edit) return setPreview(planInstallments(mode, amount, count, firstDue));
+      const drafts: InstallmentDraft[] = unchangedPlan
+        ? [...edit.installments].sort((a, b) => a.number - b.number).map((i) => ({ number: i.number, total: i.total, amountCents: i.amountCents, dueDate: i.dueDate }))
+        : planInstallments(mode, amount, count, firstDue);
+      setPreview(mergeWithPaid(drafts, edit.installments));
     } catch (e: any) {
       setError(e.message);
     }
@@ -61,11 +82,18 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
     if (!preview) return;
     if (preview.some((p) => !p.amountCents || p.amountCents <= 0 || !isValidISO(p.dueDate)))
       return setError('Confira os valores e datas das parcelas.');
+    if (edit) {
+      try {
+        await saveBillEdit(edit.bill.id!, { description, category, bankName, boletoLine }, preview);
+      } catch (e: any) { return setError(e.message); }
+      toast('Conta atualizada');
+      return onClose();
+    }
     const totalCents = sumCents(preview);
     await db.transaction('rw', db.bills, db.installments, async () => {
       const billId = await db.bills.add({
         description: description.trim(), totalCents, installmentsCount: preview.length,
-        boletoLine: boleto?.line, bankName: boleto?.bankName ?? boleto?.segment, category: category || undefined, createdAt: Date.now(),
+        boletoLine: boletoLine.trim() || boleto?.line, bankName: bankName.trim() || boleto?.bankName || boleto?.segment, category: category || undefined, createdAt: Date.now(),
       });
       await db.installments.bulkAdd(preview.map((p) => ({
         billId, description: description.trim(), number: p.number, total: p.total,
@@ -82,22 +110,30 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
       <Modal title="Confira as parcelas" onClose={onClose} center={false}
         footer={<>
           <button className="btn ghost" onClick={() => setPreview(null)}>Voltar</button>
-          <button className="btn primary" onClick={save}>Salvar {preview.length > 1 ? `${preview.length} parcelas` : 'conta'}</button>
+          <button className="btn primary" onClick={save}>{edit ? 'Salvar alterações' : `Salvar ${preview.length > 1 ? `${preview.length} parcelas` : 'conta'}`}</button>
         </>}>
-        <p className="muted">{description} · você pode ajustar valor e vencimento de cada parcela antes de salvar.</p>
+        <p className="muted">{description} · você pode ajustar valor e vencimento de cada parcela antes de salvar.{paidCount > 0 && ' As parcelas já pagas não mudam.'}</p>
         <div className="preview-list">
           {preview.map((p, idx) => (
+            p.paid ? (
+              <div className="preview-row locked" key={p.number}>
+                <span className="badge paid">{p.number}/{p.total}</span>
+                <span>{formatBRL(p.amountCents)}</span>
+                <span className="small">{formatBR(p.dueDate)} · paga</span>
+              </div>
+            ) : (
             <div className="preview-row" key={p.number}>
               <span className="badge">{p.number}/{p.total}</span>
               <MoneyInput value={p.amountCents} onChange={(c) => setPreview(preview.map((x, i) => i === idx ? { ...x, amountCents: c ?? 0 } : x))} />
               <DateInput value={p.dueDate} ariaLabel={`Vencimento parcela ${p.number}`}
                 onChange={(v) => setPreview(preview.map((x, i) => i === idx ? { ...x, dueDate: v } : x))} />
             </div>
+            )
           ))}
         </div>
-        <p className={sum === total ? 'ok' : 'warn'}>
+        <p className={sum === total || (edit && unchangedPlan) ? 'ok' : 'warn'}>
           Soma das parcelas: <strong>{formatBRL(sum)}</strong>
-          {total != null && sum !== total && <> (diferente do total {mode === 'parcela' ? `de ${count}x ${formatBRL(amount ?? 0)}` : 'informado'}, {formatBRL(total)})</>}
+          {total != null && sum !== total && !(edit && unchangedPlan) && <> (diferente do total {mode === 'parcela' ? `de ${count}x ${formatBRL(amount ?? 0)}` : 'informado'}, {formatBRL(total)})</>}
         </p>
         {error && <p className="error">{error}</p>}
       </Modal>
@@ -105,11 +141,14 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
   }
 
   return (
-    <Modal title="Nova conta a pagar" onClose={onClose} center={false}
+    <Modal title={edit ? 'Editar conta' : 'Nova conta a pagar'} onClose={onClose} center={false}
       footer={<>
-        <button className="btn ghost" onClick={onClose}>Cancelar</button>
-        <button className="btn primary" onClick={makePreview}>Ver parcelas</button>
+        {edit
+          ? <button className="btn danger-outline" onClick={() => setConfirmDelete(true)}>🗑 Excluir</button>
+          : <button className="btn ghost" onClick={onClose}>Cancelar</button>}
+        <button className="btn primary" onClick={makePreview}>{edit ? 'Revisar e salvar' : 'Ver parcelas'}</button>
       </>}>
+      {edit && paidCount > 0 && <p className="type-note"><span aria-hidden="true">ℹ️</span><span>{paidCount} parcela(s) já paga(s): valor, vencimento e comprovante delas ficam como estão. As mudanças valem para as parcelas em aberto.</span></p>}
       {!showBoleto ? (
         <button className="btn block outline" onClick={() => setShowBoleto(true)}>🔎 Preencher com boleto (linha, câmera ou PDF)</button>
       ) : (
@@ -147,6 +186,14 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
           <button key={n} type="button" className={`chip ${count === n ? 'on' : ''}`} onClick={() => setCount(n)}>{n === 1 ? 'À vista' : `${n}x`}</button>
         ))}
       </div>
+      <div className="grid2">
+        <Field label="Banco / empresa (opcional)">
+          <input value={bankName} onChange={(e) => setBankName(e.target.value)} placeholder="Ex.: Banco do Brasil" />
+        </Field>
+        <Field label="Linha digitável (opcional)">
+          <input value={boletoLine} inputMode="numeric" onChange={(e) => setBoletoLine(e.target.value)} placeholder="Números do boleto" />
+        </Field>
+      </div>
       {perInstallment && (
         <p className="muted bill-summary" aria-live="polite">
           {count > 1
@@ -158,6 +205,12 @@ export function NewBill({ onClose, startWithBoleto = false }: { onClose: () => v
         </p>
       )}
       {error && <p className="error">{error}</p>}
+      {confirmDelete && edit && (
+        <ConfirmDialog title="Excluir esta conta?" confirmLabel="Excluir conta" onCancel={() => setConfirmDelete(false)}
+          onConfirm={async () => { await deleteBill(edit.bill.id!); toast('Conta excluída'); onClose(); }}>
+          <p><strong>{edit.bill.description}</strong>, com {edit.installments.length > 1 ? `as ${edit.installments.length} parcelas` : 'a parcela'} e os comprovantes anexados, será apagada deste aparelho. Isso não pode ser desfeito.</p>
+        </ConfirmDialog>
+      )}
     </Modal>
   );
 }

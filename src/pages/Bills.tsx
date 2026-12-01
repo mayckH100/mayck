@@ -5,6 +5,8 @@ import { formatBRL } from '../lib/money';
 import { InstallmentRow } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
+import { Chevron } from '../components/ListRow';
+import { EditBill } from './NewBill';
 import { undoPayment } from '../lib/receipts';
 
 type Filter = 'aberto' | 'pagas' | 'todas';
@@ -13,6 +15,7 @@ export function Bills() {
   const { newBill } = useActions();
   const [filter, setFilter] = useState<Filter>('aberto');
   const [open, setOpen] = useState<number | null>(null);
+  const [editing, setEditing] = useState<number | null>(null);
   const bills = useLiveQuery(() => db.bills.orderBy('createdAt').reverse().toArray(), []);
   const installments = useLiveQuery(() => db.installments.orderBy('dueDate').toArray(), []);
   if (!bills || !installments) return null;
@@ -23,16 +26,6 @@ export function Bills() {
     const allPaid = its.length > 0 && its.every((i) => i.paid);
     return filter === 'todas' || (filter === 'pagas' ? allPaid : !allPaid);
   });
-
-  const remove = async (b: Bill) => {
-    if (!confirm(`Excluir "${b.description}" e todas as parcelas e comprovantes?`)) return;
-    const its = byBill(b);
-    await db.transaction('rw', db.bills, db.installments, db.receipts, async () => {
-      await db.receipts.bulkDelete(its.map((i) => i.receiptId).filter((x): x is number => !!x));
-      await db.installments.bulkDelete(its.map((i) => i.id!));
-      await db.bills.delete(b.id!);
-    });
-  };
 
   return (
     <section className="page">
@@ -58,17 +51,22 @@ export function Bills() {
         const isOpen = open === b.id;
         return (
           <article className="card bill" key={b.id}>
-            <button className="bill-head" onClick={() => setOpen(isOpen ? null : b.id!)} aria-expanded={isOpen}>
-              <div>
+            <button className="bill-head" onClick={() => setEditing(b.id!)} aria-label={`Editar ${b.description}`}>
+              <span className="bill-head-main">
                 <strong>{b.description}</strong>
-                <span className="item-sub">{its.length > 1 ? `${paid.length}/${its.length} parcelas pagas` : paid.length ? 'Paga' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}</span>
-              </div>
-              <div className="bill-amounts">
+                <span className="item-sub">{its.length > 1 ? `${paid.length}/${its.length} parcelas pagas` : paid.length ? 'Paga' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}</span>
+              </span>
+              <span className="bill-amounts">
                 <span>{formatBRL(b.totalCents)}</span>
                 {remaining > 0 && <small>falta {formatBRL(remaining)}</small>}
-              </div>
+              </span>
+              <Chevron />
             </button>
             <div className="progress"><div style={{ width: `${its.length ? (paid.length / its.length) * 100 : 0}%` }} /></div>
+            <button className="bill-toggle" onClick={() => setOpen(isOpen ? null : b.id!)} aria-expanded={isOpen}>
+              <span>{isOpen ? 'Ocultar parcelas' : its.length > 1 ? `Ver ${its.length} parcelas e pagar` : 'Ver parcela e pagar'}</span>
+              <span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
+            </button>
             {isOpen && (
               <>
                 <ul className="list">
@@ -80,12 +78,15 @@ export function Bills() {
                   ))}
                 </ul>
                 {b.boletoLine && <p className="mono small">Linha: {b.boletoLine}</p>}
-                <button className="link danger" onClick={() => remove(b)}>Excluir conta</button>
               </>
             )}
           </article>
         );
       })}
+      {editing != null && (() => {
+        const b = bills.find((x) => x.id === editing);
+        return b ? <EditBill key={editing} bill={b} installments={byBill(b)} onClose={() => setEditing(null)} /> : null;
+      })()}
     </section>
   );
 }

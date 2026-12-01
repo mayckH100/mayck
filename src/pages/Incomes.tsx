@@ -2,9 +2,11 @@ import { useMemo, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Income, type Recurrence } from '../lib/db';
 import { formatBRL } from '../lib/money';
-import { addDays, formatBR, isValidISO, parseISO, todayISO } from '../lib/dates';
-import { incomeOccurrences } from '../lib/projection';
-import { DateInput, Empty, Field, Modal, MoneyInput, toast } from '../components/ui';
+import { formatBR, isValidISO, parseISO, todayISO } from '../lib/dates';
+import { incomeTimeline } from '../lib/incomeSchedule';
+import { addIncomeType } from '../lib/incomeTypes';
+import { ConfirmDialog, DateInput, Empty, Field, Modal, MoneyInput, toast } from '../components/ui';
+import { Chevron } from '../components/ListRow';
 import { calcularSalario, type SalarioInput } from '../lib/folha/salario';
 import { Demonstrativo, SalarioBrutoFields, descontosPadrao } from '../components/SalarioBruto';
 
@@ -16,11 +18,7 @@ export function Incomes() {
   if (!incomes || !types || !receipts) return null;
 
   const today = todayISO();
-  const from = addDays(today, -31);
-  const to = addDays(today, 45);
-  const occ = incomes
-    .flatMap((i) => incomeOccurrences(i, from, to, receipts))
-    .sort((a, b) => a.date.localeCompare(b.date));
+  const occ = incomeTimeline(incomes, receipts, today);
   const typeName = (id: number) => types.find((t) => t.id === id)?.name ?? '—';
 
   const toggleReceived = async (incomeId: number, date: string, received: boolean) => {
@@ -44,17 +42,23 @@ export function Incomes() {
       {occ.length === 0 ? <Empty>Sem recebimentos neste período.</Empty> : (
         <ul className="list card">
           {occ.map((o) => (
-            <li key={`${o.income.id}-${o.date}`} className={`item ${o.received ? 'st-paga' : o.date < today ? 'st-atrasada' : ''}`}>
-              <div className="item-main">
-                <span className="item-title">{o.income.description}</span>
-                <span className="item-sub">{formatBR(o.date)} · {typeName(o.income.typeId)}{o.received ? ' · recebido' : o.date < today ? ' · ainda não marcado' : ''}</span>
-              </div>
-              <div className="item-side">
+            <li key={`${o.income.id}-${o.date}`} className={`item tappable ${o.received ? 'st-paga' : o.date < today ? 'st-atrasada' : ''}`}>
+              <button className="row-tap" onClick={() => setEditing(o.income)} aria-label={`Editar ${o.income.description}`}>
+                <span className="item-main">
+                  <span className="item-title">{o.income.description}</span>
+                  <span className="item-sub">
+                    {o.future && <span className="item-future">1º recebimento · </span>}
+                    {formatBR(o.date)} · {typeName(o.income.typeId)}{o.received ? ' · recebido' : o.date < today ? ' · ainda não marcado' : ''}
+                  </span>
+                </span>
                 <span className="item-amount pos">{formatBRL(o.income.amountCents)}</span>
+                <Chevron />
+              </button>
+              {!o.future && (
                 <button className={`btn tiny ${o.received ? 'ghost' : 'primary'}`} onClick={() => toggleReceived(o.income.id!, o.date, o.received)}>
                   {o.received ? '✔ Recebido' : 'Recebi'}
                 </button>
-              </div>
+              )}
             </li>
           ))}
         </ul>
@@ -64,15 +68,20 @@ export function Incomes() {
       {incomes.length === 0 ? <Empty>Cadastre seu salário, renda extra ou benefício.</Empty> : (
         <ul className="list card">
           {incomes.map((i) => (
-            <li key={i.id} className="item">
-              <button className="item-main as-link" onClick={() => setEditing(i)}>
-                <span className="item-title">{i.description}</span>
-                <span className="item-sub">
-                  {typeName(i.typeId)} · {i.recurrence === 'mensal' ? `todo dia ${parseISO(i.startDate).d}` : `em ${formatBR(i.startDate)}`}
-                  {i.salario && <> · líquido de {formatBRL(i.salario.resultado.brutoCents)} bruto</>}
+            <li key={i.id} className="item tappable">
+              <button className="row-tap" onClick={() => setEditing(i)} aria-label={`Editar ${i.description}`}>
+                <span className="item-main">
+                  <span className="item-title">{i.description}</span>
+                  <span className="item-sub">
+                    {typeName(i.typeId)} · {i.recurrence === 'mensal' ? `todo dia ${parseISO(i.startDate).d}` : `em ${formatBR(i.startDate)}`}
+                    {i.recurrence === 'mensal' && i.startDate > today && ` · a partir de ${formatBR(i.startDate)}`}
+                    {i.recurrence === 'mensal' && i.endDate && (i.endDate < today ? ` · encerrada em ${formatBR(i.endDate)}` : ` · até ${formatBR(i.endDate)}`)}
+                    {i.salario && <> · líquido de {formatBRL(i.salario.resultado.brutoCents)} bruto</>}
+                  </span>
                 </span>
+                <span className="item-amount pos">{formatBRL(i.amountCents)}</span>
+                <Chevron />
               </button>
-              <span className="item-amount pos">{formatBRL(i.amountCents)}</span>
             </li>
           ))}
         </ul>
@@ -82,7 +91,7 @@ export function Incomes() {
   );
 }
 
-function IncomeForm({ income, onClose }: { income: Income | null; onClose: () => void }) {
+export function IncomeForm({ income, onClose }: { income: Income | null; onClose: () => void }) {
   const types = useLiveQuery(() => db.incomeTypes.toArray(), []) ?? [];
   const [description, setDescription] = useState(income?.description ?? '');
   const [typeId, setTypeId] = useState<number | ''>(income?.typeId ?? '');
@@ -92,6 +101,7 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
   const [endDate, setEndDate] = useState(income?.endDate ?? '');
   const [newType, setNewType] = useState('');
   const [error, setError] = useState('');
+  const [confirmDelete, setConfirmDelete] = useState(false);
   const [porBruto, setPorBruto] = useState(!!income?.salario);
   const [salario, setSalario] = useState<SalarioInput>(income?.salario?.input ?? { brutoCents: 0, dependentes: 0, descontos: descontosPadrao() });
   const resultado = useMemo(() => (porBruto && salario.brutoCents > 0 ? calcularSalario(salario) : null), [porBruto, salario]);
@@ -101,9 +111,7 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
   const addType = async () => {
     const name = newType.trim();
     if (!name) return;
-    const existing = types.find((t) => t.name.toLowerCase() === name.toLowerCase());
-    const id = existing?.id ?? (await db.incomeTypes.add({ name }));
-    setTypeId(id);
+    setTypeId(await addIncomeType(name));
     setNewType('');
   };
 
@@ -124,22 +132,27 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
     };
     if (income?.id) await db.incomes.update(income.id, data as any);
     else await db.incomes.add(data);
-    toast('Renda salva');
+    toast(income?.id ? 'Alterações salvas' : 'Renda salva');
     onClose();
   };
 
   const remove = async () => {
-    if (!income?.id || !confirm('Excluir esta fonte de renda?')) return;
-    await db.incomeReceipts.where('incomeId').equals(income.id).delete();
-    await db.incomes.delete(income.id);
+    if (!income?.id) return;
+    await db.transaction('rw', db.incomes, db.incomeReceipts, async () => {
+      await db.incomeReceipts.where('incomeId').equals(income.id!).delete();
+      await db.incomes.delete(income.id!);
+    });
+    toast('Renda excluída');
     onClose();
   };
 
   return (
     <Modal title={income ? 'Editar renda' : 'Nova fonte de renda'} onClose={onClose} center={false}
       footer={<>
-        {income && <button className="btn ghost danger" onClick={remove}>Excluir</button>}
-        <button className="btn primary" onClick={save}>Salvar</button>
+        {income
+          ? <button className="btn danger-outline" onClick={() => setConfirmDelete(true)}>🗑 Excluir</button>
+          : <button className="btn ghost" onClick={onClose}>Cancelar</button>}
+        <button className="btn primary" onClick={save}>{income ? 'Salvar alterações' : 'Salvar'}</button>
       </>}>
       <Field label="Descrição"><input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Salário empresa X" /></Field>
       <Field label="Tipo">
@@ -174,6 +187,11 @@ function IncomeForm({ income, onClose }: { income: Income | null; onClose: () =>
         <Field label="Até (opcional)"><DateInput value={endDate} onChange={setEndDate} /></Field>
       )}
       {error && <p className="error">{error}</p>}
+      {confirmDelete && income && (
+        <ConfirmDialog title="Excluir esta renda?" confirmLabel="Excluir renda" onCancel={() => setConfirmDelete(false)} onConfirm={remove}>
+          <p><strong>{income.description}</strong> e as marcações de “recebido” dela serão apagadas deste aparelho. Isso não pode ser desfeito.</p>
+        </ConfirmDialog>
+      )}
     </Modal>
   );
 }

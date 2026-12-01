@@ -8,3 +8,6 @@ prisma/sqlite
 *.db-journal
 .env
 .test-db
+
+# capturas de validação (fora do commit)
+screenshots/2.1.1/

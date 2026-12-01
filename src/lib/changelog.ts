@@ -2,10 +2,23 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.1.0';
+export const APP_VERSION = '2.1.1';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.1.1',
+    data: '2026-12-01',
+    titulo: 'Mais fácil de tocar e de editar',
+    itens: [
+      'Rendas: toque em qualquer parte da renda (inclusive no valor) para editar. Os botões Salvar alterações e Excluir ficam claros, e excluir pede confirmação.',
+      'Início: os próximos recebimentos abrem a renda com um toque.',
+      'Recebimentos: a renda “todo dia 30” aparece certinho no dia 30; em meses sem dia 30 ou 31 vale o último dia do mês. Renda que ainda vai começar mostra o 1º recebimento.',
+      'Contas: toque na conta para editar descrição, valor, parcelas, vencimento e categoria, ou para excluir. Parcelas já pagas e comprovantes não mudam.',
+      'Tipos de renda (Mais): renomeie e exclua os seus tipos. Se o tipo estiver em uso, as rendas passam para “Outro”.',
+      'Tela Mais organizada: Perfil, Alertas e Em breve em linhas fáceis de tocar.',
+    ],
+  },
   {
     versao: '2.1.0',
     data: '2026-11-30',

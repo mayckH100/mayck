@@ -284,3 +284,47 @@ details summary { cursor: pointer; margin: .4rem 0; }
 .whats-new ul { padding-left: 1.1rem; margin: .3rem 0 .8rem; }
 .whats-new li { margin: .3rem 0; line-height: 1.45; }
 .bill-summary strong { white-space: nowrap; }
+
+/* 2.1.1 — linhas de lista tocáveis, edição de renda/conta e tipos de renda */
+.list-group { background: var(--card); border: 1px solid var(--line); border-radius: var(--radius); box-shadow: 0 1px 3px rgb(0 0 0 / .06); overflow: hidden; }
+.list-row { width: 100%; display: flex; align-items: center; gap: .8rem; min-height: 64px; padding: .75rem 1rem; background: var(--card); border: 0; border-bottom: 1px solid var(--line); cursor: pointer; text-align: left; color: inherit; }
+.list-group > .list-row:last-child { border-bottom: 0; }
+.list-row:active, .list-row:hover { background: #f3f7f4; }
+.list-row:focus-visible { outline: 2px solid var(--gold); outline-offset: -2px; }
+.list-row.highlight { background: linear-gradient(120deg, #fff8e1, #fff); }
+.list-row-icon { flex: none; width: 40px; height: 40px; border-radius: 12px; background: #eef3ef; display: grid; place-items: center; font-size: 1.2rem; }
+.list-row-text { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: .15rem; }
+.list-row-title { font-weight: 700; font-size: 1rem; }
+.list-row-sub { color: var(--muted); font-size: .85rem; line-height: 1.35; }
+.chevron { flex: none; color: #9aa79f; font-size: 1.6rem; line-height: 1; margin-left: .1rem; }
+
+.row-tap { flex: 1; min-width: 0; display: flex; align-items: center; gap: .6rem; background: none; border: 0; padding: .2rem 0; cursor: pointer; text-align: left; color: inherit; min-height: 48px; }
+.row-tap:focus-visible { outline: 2px solid var(--gold); border-radius: 8px; }
+.item.tappable { padding-right: 0; }
+.item.tappable:active { background: #f3f7f4; }
+.item .chevron { font-size: 1.4rem; }
+.item-future { color: var(--green-2); font-weight: 600; }
+
+.btn.danger-solid { background: var(--neg); border-color: var(--neg); color: #fff; }
+.btn.danger-outline { border-color: #f0b9b9; color: var(--neg); background: #fff; }
+.modal-foot.split { justify-content: space-between; }
+.confirm-body p { margin: .3rem 0 .8rem; line-height: 1.45; }
+
+.type-list { list-style: none; margin: 0 0 .8rem; padding: 0; }
+.type-row { display: flex; align-items: center; gap: .5rem; padding: .55rem 0; border-bottom: 1px solid var(--line); min-height: 56px; }
+.type-row:last-child { border-bottom: 0; }
+.type-name { flex: 1; min-width: 0; display: flex; flex-direction: column; }
+.type-name strong { overflow: hidden; text-overflow: ellipsis; }
+.type-name small { color: var(--muted); }
+.type-row .btn { min-height: 44px; min-width: 44px; }
+.pill-default { font-size: .72rem; font-weight: 700; color: var(--muted); background: #eef3ef; border-radius: 999px; padding: .25rem .6rem; }
+.type-note { display: flex; gap: .4rem; align-items: flex-start; background: #f2f6f3; border-radius: 10px; padding: .55rem .7rem; font-size: .8rem; color: var(--muted); margin: 0 0 .8rem; }
+
+.bill-head .chevron { align-self: center; }
+.bill-head-main { display: flex; flex-direction: column; flex: 1; min-width: 0; }
+.bill-toggle { width: 100%; background: #f7faf7; border: 0; border-top: 1px solid var(--line); padding: .7rem 1rem; min-height: 44px; display: flex; justify-content: space-between; align-items: center; cursor: pointer; font-weight: 600; color: var(--green-2); }
+.locked { opacity: .7; }
+.badge.paid { background: #e7f6ec; color: #14532d; }
+.tappable .item-title { white-space: nowrap; }
+.tappable .item-amount { font-size: .95rem; }
+.overlay.center .modal { text-align: left; }

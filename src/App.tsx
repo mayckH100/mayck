@@ -151,7 +151,7 @@ export default function App() {
               <ul>{e.itens.map((t, i) => <li key={i}>{t}</li>)}</ul>
             </div>
           ))}
-          <button className="link small" onClick={() => { closeWhatsNew(); setTab('rendas'); }}>Cadastrar meu salário pelo bruto →</button>
+          <button className="link small" onClick={() => { closeWhatsNew(); setTab('rendas'); }}>Ver minhas rendas →</button>
         </Modal>
       )}
 

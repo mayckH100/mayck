@@ -4,14 +4,15 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, getSetting, setSetting } from '../lib/db';
 import { importBackup } from '../lib/backup';
 import { downloadBackup } from '../lib/download';
-import { toast } from '../components/ui';
+import { ConfirmDialog, Field, Modal, toast } from '../components/ui';
+import { ListRow } from '../components/ListRow';
+import { addIncomeType, deleteIncomeType, FALLBACK_TYPE, renameIncomeType } from '../lib/incomeTypes';
+import type { IncomeType } from '../lib/db';
 
 export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () => void; onProfile: () => void; onAlerts: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
-  const types = useLiveQuery(() => db.incomeTypes.toArray(), []) ?? [];
   const notifOn = useLiveQuery(() => getSetting('notifications', false), []);
-  const [newType, setNewType] = useState('');
 
   const doExport = async () => {
     setBusy(true);
@@ -47,31 +48,14 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
     } else alert('Permissão de notificação negada.');
   };
 
-  const addType = async () => {
-    const name = newType.trim();
-    if (!name || types.some((t) => t.name.toLowerCase() === name.toLowerCase())) return;
-    await db.incomeTypes.add({ name });
-    setNewType('');
-  };
-
-  const removeType = async (id: number) => {
-    const used = await db.incomes.where('typeId').equals(id).count();
-    if (used) return alert('Este tipo está em uso por alguma renda.');
-    await db.incomeTypes.delete(id);
-  };
-
   return (
     <section className="page">
       <header className="page-head"><h1>Mais</h1></header>
 
-      <button className="card as-link" onClick={onProfile}>
-        <strong>👤 Perfil e assinatura</strong>
-        <span className="muted">Nome, foto, senha, assinatura e sair</span>
-      </button>
-      <button className="card as-link" onClick={onAlerts}>
-        <strong>🔔 Alertas</strong>
-        <span className="muted">Avisos por WhatsApp e e-mail e limite de gastos do mês</span>
-      </button>
+      <div className="list-group">
+        <ListRow icon="👤" title="Perfil e assinatura" subtitle="Nome, foto, senha, assinatura e sair" onClick={onProfile} />
+        <ListRow icon="🔔" title="Alertas" subtitle="Avisos por WhatsApp e e-mail e limite de gastos do mês" onClick={onAlerts} />
+      </div>
 
       <div className="card">
         <h3 className="card-title">Backup dos seus dados</h3>
@@ -83,18 +67,7 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
         </div>
       </div>
 
-      <div className="card">
-        <h3 className="card-title">Tipos de renda</h3>
-        <ul className="tags">
-          {types.map((t) => (
-            <li key={t.id}>{t.name}{!t.builtin && <button aria-label={`Remover ${t.name}`} onClick={() => removeType(t.id!)}>✕</button>}</li>
-          ))}
-        </ul>
-        <div className="row gap">
-          <input className="grow" placeholder="Novo tipo" value={newType} onChange={(e) => setNewType(e.target.value)} />
-          <button className="btn small" onClick={addType}>Adicionar</button>
-        </div>
-      </div>
+      <IncomeTypesCard />
 
       <div className="card">
         <h3 className="card-title">Avisos</h3>
@@ -105,10 +78,9 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
         <p className="muted small">O aviso do navegador aparece quando você abre o app. Para receber avisos com o app fechado (WhatsApp e e-mail), ligue os Alertas.</p>
       </div>
 
-      <button className="card as-link coming" onClick={onComingSoon}>
-        <strong>🚀 Em breve</strong>
-        <span className="muted">Seus dados na nuvem, boletos automáticos (DDA / Open Finance) e pendências no CPF</span>
-      </button>
+      <div className="list-group">
+        <ListRow icon="🚀" tone="highlight" title="Em breve" subtitle="Seus dados na nuvem, boletos automáticos (DDA / Open Finance) e pendências no CPF" onClick={onComingSoon} />
+      </div>
 
       <div className="card about">
         <h3 className="card-title">Sobre</h3>
@@ -149,5 +121,85 @@ export function ComingSoon({ onBack }: { onBack: () => void }) {
         </p>
       </div>
     </section>
+  );
+}
+
+/** Tipos de renda: criar, renomear e excluir os do usuário; os padrão ficam protegidos. */
+function IncomeTypesCard() {
+  const types = useLiveQuery(() => db.incomeTypes.toArray(), []) ?? [];
+  const incomes = useLiveQuery(() => db.incomes.toArray(), []) ?? [];
+  const [newType, setNewType] = useState('');
+  const [renaming, setRenaming] = useState<IncomeType | null>(null);
+  const [deleting, setDeleting] = useState<IncomeType | null>(null);
+  const usage = (id?: number) => incomes.filter((i) => i.typeId === id).length;
+
+  const addType = async () => {
+    if (!newType.trim()) return;
+    try { await addIncomeType(newType); setNewType(''); toast('Tipo criado'); } catch (e: any) { alert(e.message); }
+  };
+
+  const used = deleting ? usage(deleting.id) : 0;
+  return (
+    <div className="card">
+      <h3 className="card-title">Tipos de renda</h3>
+      <ul className="type-list">
+        {types.map((t) => {
+          const n = usage(t.id);
+          return (
+            <li key={t.id} className="type-row">
+              <span className="type-name">
+                <strong>{t.name}</strong>
+                <small>{n ? `${n} renda${n > 1 ? 's' : ''}` : 'sem rendas'}</small>
+              </span>
+              {t.builtin ? <span className="pill-default">Padrão</span> : (
+                <>
+                  <button className="btn small outline" onClick={() => setRenaming(t)} aria-label={`Renomear ${t.name}`}>Renomear</button>
+                  <button className="btn small danger-outline" onClick={() => setDeleting(t)} aria-label={`Excluir ${t.name}`}>Excluir</button>
+                </>
+              )}
+            </li>
+          );
+        })}
+      </ul>
+      <p className="type-note"><span aria-hidden="true">🔒</span><span>Os tipos padrão (Salário, Renda extra, Benefício e Outro) não podem ser renomeados nem excluídos: eles organizam os relatórios e recebem as rendas de tipos excluídos.</span></p>
+      <div className="row gap">
+        <input className="grow" placeholder="Novo tipo (ex.: Aluguel recebido)" value={newType} onChange={(e) => setNewType(e.target.value)}
+          onKeyDown={(e) => e.key === 'Enter' && addType()} />
+        <button className="btn small primary" onClick={addType}>Adicionar</button>
+      </div>
+      {renaming && <RenameType type={renaming} onClose={() => setRenaming(null)} />}
+      {deleting && (
+        <ConfirmDialog title={`Excluir “${deleting.name}”?`} onCancel={() => setDeleting(null)}
+          confirmLabel={used ? `Mover para “${FALLBACK_TYPE}” e excluir` : 'Excluir tipo'}
+          onConfirm={async () => {
+            try {
+              const moved = await deleteIncomeType(deleting.id!, { moveToFallback: true });
+              toast(moved ? `Tipo excluído. ${moved} renda(s) agora estão em “${FALLBACK_TYPE}”.` : 'Tipo excluído');
+              setDeleting(null);
+            } catch (e: any) { alert(e.message); }
+          }}>
+          {used
+            ? <p>Este tipo está em <strong>{used} renda{used > 1 ? 's' : ''}</strong>. Ao excluir, {used > 1 ? 'elas passam' : 'ela passa'} para o tipo <strong>“{FALLBACK_TYPE}”</strong>. Nenhuma renda é apagada.</p>
+            : <p>Nenhuma renda usa este tipo. Ele será removido da lista.</p>}
+        </ConfirmDialog>
+      )}
+    </div>
+  );
+}
+
+function RenameType({ type, onClose }: { type: IncomeType; onClose: () => void }) {
+  const [name, setName] = useState(type.name);
+  const [error, setError] = useState('');
+  const save = async () => {
+    try { await renameIncomeType(type.id!, name); toast('Tipo renomeado'); onClose(); } catch (e: any) { setError(e.message); }
+  };
+  return (
+    <Modal title="Renomear tipo" onClose={onClose}
+      footer={<><button className="btn ghost" onClick={onClose}>Cancelar</button><button className="btn primary" onClick={save}>Salvar</button></>}>
+      <Field label="Nome do tipo" hint="As rendas deste tipo passam a mostrar o nome novo.">
+        <input value={name} autoFocus maxLength={40} onChange={(e) => setName(e.target.value)} onKeyDown={(e) => e.key === 'Enter' && save()} />
+      </Field>
+      {error && <p className="error">{error}</p>}
+    </Modal>
   );
 }
