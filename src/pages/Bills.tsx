@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Bill } from '../lib/db';
 import { formatBRL } from '../lib/money';
@@ -8,6 +8,8 @@ import { Empty } from '../components/ui';
 import { Chevron } from '../components/ListRow';
 import { EditBill } from './NewBill';
 import { billStatus, billTotals, installmentStatus, planLabel } from '../lib/payments';
+import { ensureRecurringInstallments, isRecurring, isRecurringActive, recurringPlanLabel } from '../lib/recurring';
+import { todayISO } from '../lib/dates';
 
 type Filter = 'aberto' | 'pagas' | 'todas';
 /** Parcelas mostradas por vez (contas com 250+ parcelas ficam leves no celular). */
@@ -20,6 +22,7 @@ export function Bills() {
   const [editing, setEditing] = useState<number | null>(null);
   const [limit, setLimit] = useState(PAGE);
   const counts = usePaymentCounts();
+  useEffect(() => { void ensureRecurringInstallments().catch(() => 0); }, []);
   const bills = useLiveQuery(() => db.bills.orderBy('createdAt').reverse().toArray(), []);
   const installments = useLiveQuery(() => db.installments.orderBy('dueDate').toArray(), []);
   if (!bills || !installments) return null;
@@ -33,7 +36,8 @@ export function Bills() {
   const byBill = (b: Bill) => installments.filter((i) => i.billId === b.id);
   const visible = bills.filter((b) => {
     const its = byBill(b);
-    const allPaid = billStatus(its) === 'quitada';
+    // Conta mensal ativa nunca fica "Quitada": sempre vem mais um mês.
+    const allPaid = billStatus(its) === 'quitada' && !isRecurringActive(b);
     return filter === 'todas' || (filter === 'pagas' ? allPaid : !allPaid);
   });
 
@@ -58,16 +62,20 @@ export function Bills() {
         const its = byBill(b);
         const paid = its.filter((i) => installmentStatus(i) === 'paga');
         const partial = its.filter((i) => installmentStatus(i) === 'parcial').length;
-        const st = billStatus(its);
+        const rec = isRecurring(b);
+        const recOn = isRecurringActive(b);
+        const st = recOn && billStatus(its) === 'quitada' ? 'parcial' : billStatus(its);
+        // Na conta mensal, o "total" mostrado é o que já entrou até hoje (meses gerados até agora).
+        const today = todayISO();
         const { total, pago, restante: remaining } = billTotals(its);
         const isOpen = open === b.id;
         return (
           <article className="card bill" key={b.id}>
             <button className="bill-head" onClick={() => setEditing(b.id!)} aria-label={`Editar ${b.description}`}>
               <span className="bill-head-main">
-                <strong>{b.description} {st === 'quitada' && <span className="pill pill-paga">Quitada</span>}</strong>
-                <span className="bill-plan">{planLabel(its)}</span>
-                <span className="item-sub">{st === 'quitada' ? (its.length > 1 ? `${its.length}/${its.length} parcelas pagas` : 'Paga') : its.length > 1 ? `${paid.length}/${its.length} parcelas pagas${partial ? ` · ${partial} parcial` : ''}` : partial ? 'Parcial' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}</span>
+                <strong>{b.description} {rec && <span className={`pill pill-mensal ${recOn ? '' : 'off'}`}>🔁 Mensal</span>} {st === 'quitada' && <span className="pill pill-paga">Quitada</span>}</strong>
+                <span className="bill-plan">{rec ? recurringPlanLabel(b) : planLabel(its)}</span>
+                <span className="item-sub">{rec ? `${paid.length} de ${its.length} mes${its.length === 1 ? '' : 'es'} pago${paid.length === 1 ? '' : 's'}${partial ? ` · ${partial} parcial` : ''}${(() => { const n = its.filter((i) => installmentStatus(i) !== 'paga' && i.dueDate >= today).sort((a, c) => a.dueDate.localeCompare(c.dueDate))[0]; return n ? ` · próximo ${n.dueDate.split('-').reverse().join('/')}` : ''; })()}` : st === 'quitada' ? (its.length > 1 ? `${its.length}/${its.length} parcelas pagas` : 'Paga') : its.length > 1 ? `${paid.length}/${its.length} parcelas pagas${partial ? ` · ${partial} parcial` : ''}` : partial ? 'Parcial' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}</span>
               </span>
               <span className="bill-amounts">
                 <span>{formatBRL(total)}</span>
@@ -77,13 +85,13 @@ export function Bills() {
             </button>
             <div className="progress"><div style={{ width: `${total ? (pago / total) * 100 : 0}%` }} /></div>
             <button className="bill-toggle" onClick={() => { setOpen(isOpen ? null : b.id!); setLimit(PAGE); }} aria-expanded={isOpen}>
-              <span>{isOpen ? 'Ocultar parcelas' : its.length > 1 ? `Ver ${its.length} parcelas e pagar` : 'Ver parcela e pagar'}</span>
+              <span>{isOpen ? (rec ? 'Ocultar meses' : 'Ocultar parcelas') : rec ? `Ver ${its.length} mes${its.length === 1 ? '' : 'es'} e pagar` : its.length > 1 ? `Ver ${its.length} parcelas e pagar` : 'Ver parcela e pagar'}</span>
               <span aria-hidden="true">{isOpen ? '▴' : '▾'}</span>
             </button>
             {isOpen && (
               <>
                 <div className="bill-detail">
-                  <div><span>Total</span><strong>{planLabel(its)}</strong></div>
+                  <div><span>{rec ? 'Mensal' : 'Total'}</span><strong>{rec ? recurringPlanLabel(b) : planLabel(its)}</strong></div>
                   <div className="row between"><span>Pago <strong className="pos">{formatBRL(pago)}</strong></span><span>Falta <strong className={remaining ? 'neg' : 'pos'}>{formatBRL(remaining)}</strong></span></div>
                 </div>
                 <ul className="list">
@@ -91,7 +99,7 @@ export function Bills() {
                 </ul>
                 {its.length > limit && (
                   <button className="btn block outline" onClick={() => setLimit(limit + PAGE)}>
-                    Mostrar mais parcelas ({its.length - limit} restantes)
+                    {rec ? 'Mostrar mais meses' : 'Mostrar mais parcelas'} ({its.length - limit} restantes)
                   </button>
                 )}
                 {b.boletoLine && <p className="mono small">Linha: {b.boletoLine}</p>}

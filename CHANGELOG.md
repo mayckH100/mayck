@@ -1,5 +1,15 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.3.0 — 02/12/2026
+
+- **Conta recorrente mensal** (ex.: aluguel): chave "🔁 Repete todo mês" na Nova conta. Ligada, some o nº de parcelas e os atalhos (À vista/2x/3x…), o campo vira "Valor mensal" e a data "Vencimento (dia do mês)"; o quadro do total explica que a conta entra todo mês no mesmo dia até ser desativada.
+- **Dados** (`src/lib/db.ts`, IndexedDB versão 3, contas existentes intactas): `Bill.recurrence = 'mensal'`, `recurringActive` (1/0), `recurringDay`, `recurringStart`, `recurringAmountCents`, `recurringFrom` (reativação) e `recurringEndedAt`. Parcelas da conta mensal têm `total = 0` (sem fim) e `number` = nº do mês desde o início.
+- **Geração preguiçosa** (`src/lib/recurring.ts`, `ensureRecurringInstallments`): ao abrir o app, ao voltar para ele, no Início e em Contas, cria os meses que faltam do início até o **mês seguinte** ao atual (America/Sao_Paulo), sem duplicar (execução única + transação). Dia 31 cai no último dia dos meses curtos.
+- **Lista**: selo "🔁 Mensal", "Mensal · R$ X por mês (dia N)", "N de M meses pagos · próximo dd/mm/aaaa", parcelas como "Mês N"/"mês N". Conta mensal ativa nunca aparece como Quitada.
+- **Edição**: valor e dia valem para os meses em aberto do mês atual em diante e para os próximos (meses pagos não mudam). **Desativar recorrência** (com confirmação; opção de apagar os meses futuros sem pagamento) e **Reativar recorrência** (volta do mês atual, ou do próximo se o dia já passou; o período desativado não é criado).
+- **Início**: a previsão de 6 meses inclui os meses futuros da conta mensal (projeção sem gravar, `projectRecurring`). Pendências e alertas usam os meses já gerados (o mês seguinte sempre existe). Sincronização dos Alertas manda "(mensal)" na descrição.
+- **Backup**: os campos novos vão no JSON; backups antigos continuam importando.
+
 ## 2.2.4 — 01/12/2026
 
 - **Parcela paga**: botões "👁 Ver comprovante" e "↩ Voltar para em aberto" (no lugar de Pagar/Pago parcial desativados). Reabrir apaga todos os pagamentos e comprovantes da parcela com confirmação (`reopenInstallment`).

@@ -48,7 +48,7 @@ export async function buildSyncPayload(today = todayISO()) {
   return {
     month, spentCents: total, spentByCategory: byCategory,
     bills: bills.map((b) => ({ localId: String(b.id), description: b.description.slice(0, 120), totalCents: b.totalCents, hasBoleto: !!b.boletoLine, category: b.category ?? null, createdAt: b.createdAt })),
-    installments: insts.map((i) => ({ localId: String(i.id), billLocalId: String(i.billId), description: `${i.description}${i.total > 1 ? ` ${i.number}/${i.total}` : ''}`.slice(0, 140), amountCents: i.paid ? i.amountCents : remainingCents(i), dueDate: i.dueDate, paid: !!i.paid, category: byId.get(i.billId)?.category ?? null })),
+    installments: insts.map((i) => ({ localId: String(i.id), billLocalId: String(i.billId), description: `${i.description}${i.total > 1 ? ` ${i.number}/${i.total}` : i.total === 0 ? ' (mensal)' : ''}`.slice(0, 140), amountCents: i.paid ? i.amountCents : remainingCents(i), dueDate: i.dueDate, paid: !!i.paid, category: byId.get(i.billId)?.category ?? null })),
   };
 }
 

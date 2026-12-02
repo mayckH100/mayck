@@ -7,6 +7,7 @@ import { installmentStatus, paidCentsOf, remainingCents } from '../lib/payments'
 import { useActions } from './actions';
 import { useState } from 'react';
 import { ReopenDialog } from './Receipt';
+import { installmentNumberLabel, isRecurringInstallment } from '../lib/recurring';
 
 export function statusText(dueDate: string, today: string) {
   const s = dueStatus(dueDate, today);
@@ -33,8 +34,8 @@ export function InstallmentRow({ it, showDescription = true, count = 0 }: { it: 
       <div className="inst-top">
         <div className="item-main">
           <span className="item-title">
-            {showDescription ? it.description : `Parcela ${it.number}/${it.total}`}
-            {showDescription && it.total > 1 && <small> · {it.number}/{it.total}</small>}
+            {showDescription ? it.description : isRecurringInstallment(it) ? `Mês ${it.number} · ${formatBR(it.dueDate).slice(3)}` : `Parcela ${it.number}/${it.total}`}
+            {showDescription && (it.total > 1 || isRecurringInstallment(it)) && <small> · {isRecurringInstallment(it) ? `🔁 ${installmentNumberLabel(it)}` : installmentNumberLabel(it)}</small>}
           </span>
           <span className="item-sub">
             {formatBR(it.dueDate)} · {status === 'paga'

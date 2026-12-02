@@ -138,7 +138,7 @@ describe('migração e backup', () => {
 
     const v2 = new KofreDB(name);
     await v2.open();
-    expect(v2.verno).toBe(2);
+    expect(v2.verno).toBeGreaterThanOrEqual(2); // v3 (2.3.0) e seguintes mantêm a migração da v2
     const its = (await v2.installments.toArray()).sort((a, b) => a.number - b.number);
     const pays = await v2.payments.toArray();
     expect(pays).toHaveLength(2);

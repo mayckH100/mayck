@@ -11,6 +11,7 @@ import { PaymentsDialog, ReceiptViewer, ReopenDialog } from '../components/Recei
 import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
 import { CATEGORIES } from '../lib/categories';
 import { hasPayments, installmentStatus } from '../lib/payments';
+import { createRecurringBill, deactivateRecurrence, isRecurring, isRecurringActive, reactivateRecurrence, recurringDueDate, saveRecurringEdit } from '../lib/recurring';
 
 /** Editar conta: mesmos campos do cadastro, com as parcelas já pagas preservadas. */
 export function EditBill({ bill, installments, onClose }: { bill: Bill; installments: Installment[]; onClose: () => void }) {
@@ -25,7 +26,7 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   const [description, setDescription] = useState(edit?.bill.description ?? '');
   const [category, setCategory] = useState(edit?.bill.category ?? '');
   /** Valor digitado: da parcela ou total, conforme o modo. */
-  const [amount, setAmount] = useState<number | null>(initial?.amountCents ?? null);
+  const [amount, setAmount] = useState<number | null>(isRecurring(edit?.bill) ? (edit!.bill.recurringAmountCents ?? edit!.bill.totalCents) : initial?.amountCents ?? null);
   const [count, setCountRaw] = useState(initial?.count ?? 1);
   const [countText, setCountText] = useState(String(initial?.count ?? 1));
   const setCount = (n: number) => { setCountRaw(n); setCountText(String(n)); };
@@ -47,6 +48,13 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
   /** Plano igual ao salvo: na edição, mantém os valores e datas ajustados à mão em cada parcela. */
   const unchangedPlan = !!initial && amount === initial.amountCents && count === initial.count && firstDue === initial.firstDue && mode === initial.mode;
   const [error, setError] = useState('');
+  /** 2.3.0: "Repete todo mês" (ex.: aluguel). Na edição, vem da conta (não troca o tipo de uma conta existente). */
+  const [recurring, setRecurring] = useState(isRecurring(edit?.bill));
+  const [recDay, setRecDay] = useState(edit?.bill.recurringDay ?? (edit?.bill.recurringStart ? Number(edit.bill.recurringStart.slice(8, 10)) : 1));
+  const [confirmStop, setConfirmStop] = useState(false);
+  const [removeFuture, setRemoveFuture] = useState(true);
+  const [saving, setSaving] = useState(false);
+  const recActive = isRecurringActive(edit?.bill);
 
   const perInstallment = useMemo(() => {
     if (!amount || count < 1 || !isValidISO(firstDue)) return null;
@@ -70,7 +78,29 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
     if (!description) setDescription(i.kind === 'bancario' ? `Boleto ${i.bankName}` : `Conta ${i.segment}`);
   };
 
+  /** Conta recorrente: salva direto (os meses são gerados sozinhos até o mês seguinte). */
+  const saveRecurring = async () => {
+    setError('');
+    if (!description.trim()) return setError('Informe a descrição.');
+    if (!amount || amount <= 0) return setError('Informe o valor mensal.');
+    setSaving(true);
+    try {
+      if (edit) {
+        await saveRecurringEdit(edit.bill.id!, { description, amountCents: amount, day: recDay, category, bankName, boletoLine });
+        toast('Conta mensal atualizada');
+      } else {
+        if (!isValidISO(firstDue)) return setError('Informe a data do vencimento.');
+        await createRecurringBill({ description, amountCents: amount, firstDue, category, bankName: bankName || boleto?.bankName || boleto?.segment, boletoLine: boletoLine || boleto?.line });
+        toast('Conta mensal cadastrada');
+      }
+      onClose();
+    } catch (e: any) {
+      setError(e.message);
+    } finally { setSaving(false); }
+  };
+
   const makePreview = () => {
+    if (recurring) return void saveRecurring();
     setError('');
     if (!description.trim()) return setError('Informe a descrição.');
     if (!amount || amount <= 0) return setError(mode === 'total' && count > 1 ? 'Informe o valor total.' : 'Informe o valor da parcela.');
@@ -165,9 +195,9 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
         {edit
           ? <button className="btn danger-outline" onClick={() => setConfirmDelete(true)}>🗑 Excluir</button>
           : <button className="btn ghost" onClick={onClose}>Cancelar</button>}
-        <button className="btn primary" onClick={makePreview}>{edit ? 'Revisar e salvar' : 'Ver parcelas'}</button>
+        <button className="btn primary" onClick={makePreview} disabled={saving}>{recurring ? (edit ? 'Salvar alterações' : 'Salvar conta mensal') : edit ? 'Revisar e salvar' : 'Ver parcelas'}</button>
       </>}>
-      {edit && paidCount > 0 && <p className="type-note"><span aria-hidden="true">ℹ️</span><span>{paidCount} parcela(s) com pagamento: valor, vencimento e comprovantes delas ficam como estão. As mudanças valem para as parcelas em aberto.</span></p>}
+      {edit && paidCount > 0 && !recurring && <p className="type-note"><span aria-hidden="true">ℹ️</span><span>{paidCount} parcela(s) com pagamento: valor, vencimento e comprovantes delas ficam como estão. As mudanças valem para as parcelas em aberto.</span></p>}
       {!showBoleto ? (
         <button className="btn block outline" onClick={() => setShowBoleto(true)}>🔎 Preencher com boleto (linha, câmera ou PDF)</button>
       ) : (
@@ -176,6 +206,49 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
       <Field label="Descrição">
         <input value={description} onChange={(e) => setDescription(e.target.value)} placeholder="Ex.: Geladeira, Cartão, Aluguel" />
       </Field>
+      {!edit ? (
+        <label className="switch-row recurring-toggle">
+          <span>🔁 Repete todo mês <small className="muted">(ex.: aluguel, condomínio, internet)</small></span>
+          <input type="checkbox" role="switch" aria-label="Repete todo mês" checked={recurring} onChange={(e) => { setRecurring(e.target.checked); if (e.target.checked) setCount(1); }} />
+        </label>
+      ) : recurring && (
+        <div className={`recurring-box ${recActive ? '' : 'off'}`}>
+          <p><strong>🔁 Conta mensal</strong> · {recActive ? 'entra todo mês no mesmo dia.' : `recorrência desativada${edit.bill.recurringEndedAt ? ` em ${formatBR(edit.bill.recurringEndedAt)}` : ''}.`}</p>
+          <p className="small muted">Mudanças no valor e no dia valem para os meses em aberto a partir deste mês e para os próximos. Meses pagos não mudam.</p>
+          {recActive
+            ? <button type="button" className="btn small danger-outline" onClick={() => setConfirmStop(true)}>Desativar recorrência</button>
+            : <button type="button" className="btn small primary" onClick={async () => { await reactivateRecurrence(edit.bill.id!); toast('Recorrência reativada'); onClose(); }}>Reativar recorrência</button>}
+        </div>
+      )}
+      {recurring ? (
+        <>
+          <div className="grid2">
+            <Field label="Valor mensal">
+              <MoneyInput id="valor-parcela" value={amount} onChange={setAmount} />
+            </Field>
+            {edit ? (
+              <Field label="Vencimento (dia do mês)">
+                <select value={recDay} onChange={(e) => setRecDay(Number(e.target.value))} aria-label="Dia do vencimento">
+                  {Array.from({ length: 31 }, (_, i) => i + 1).map((d) => <option key={d} value={d}>Dia {d}</option>)}
+                </select>
+              </Field>
+            ) : (
+              <Field label="Vencimento (dia do mês)" hint="A data do 1º mês; depois, todo mês no mesmo dia">
+                <DateInput value={firstDue} onChange={setFirstDue} ariaLabel="Vencimento (dia do mês)" />
+              </Field>
+            )}
+          </div>
+          <p className="total-line" aria-live="polite" data-testid="total-calculado">
+            Total: <strong>{amount ? `${formatBRL(amount)} por mês` : 'R$ 0,00'}</strong>
+            <small>Conta recorrente: entra todo mês no mesmo dia até você desativar.</small>
+            {!edit && isValidISO(firstDue) && <small>1º vencimento {formatBR(firstDue)}, depois todo dia {Number(firstDue.slice(8, 10))}
+              {Number(firstDue.slice(8, 10)) > 28 && ' (nos meses mais curtos, no último dia)'}
+              {' '}· próximo: {formatBR(recurringDueDate(firstDue, Number(firstDue.slice(8, 10)), 2))}</small>}
+            {edit && recDay > 28 && <small>Nos meses mais curtos, vence no último dia do mês.</small>}
+          </p>
+        </>
+      ) : (
+      <>
       <div className="grid2">
         <Field label={mode === 'total' && count > 1 ? 'Valor total' : 'Valor da parcela'}>
           <MoneyInput id="valor-parcela" value={amount} onChange={setAmount} />
@@ -212,6 +285,8 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
       <Field label="1º vencimento">
         <DateInput value={firstDue} onChange={setFirstDue} />
       </Field>
+      </>
+      )}
       <Field label="Categoria (opcional)" hint="Usada no limite de gastos por categoria">
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoria">
           <option value="">Sem categoria</option>
@@ -226,7 +301,7 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
           <input value={boletoLine} inputMode="numeric" onChange={(e) => setBoletoLine(e.target.value)} placeholder="Números do boleto" />
         </Field>
       </div>
-      {perInstallment && (
+      {perInstallment && !recurring && (
         <p className="muted bill-summary small">
           {count > 1
             ? <>1º vencimento {formatBR(perInstallment[0].dueDate)}, última em {formatBR(perInstallment[count - 1].dueDate)}</>
@@ -234,10 +309,25 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
         </p>
       )}
       {error && <p className="error">{error}</p>}
+      {confirmStop && edit && (
+        <ConfirmDialog title="Desativar a recorrência?" confirmLabel="Desativar" onCancel={() => setConfirmStop(false)}
+          onConfirm={async () => {
+            const n = await deactivateRecurrence(edit.bill.id!, { removeFutureUnpaid: removeFuture });
+            toast(n ? `Recorrência desativada · ${n} mês(es) futuro(s) removido(s)` : 'Recorrência desativada');
+            onClose();
+          }}>
+          <p><strong>{edit.bill.description}</strong> para de entrar nos próximos meses. Os meses já pagos e os comprovantes continuam guardados.</p>
+          <label className="switch-row">
+            <span>Apagar também os meses futuros que ainda não foram pagos</span>
+            <input type="checkbox" checked={removeFuture} onChange={(e) => setRemoveFuture(e.target.checked)} />
+          </label>
+          <p className="small muted">Você pode reativar quando quiser: ela volta a entrar a partir do mês atual.</p>
+        </ConfirmDialog>
+      )}
       {confirmDelete && edit && (
         <ConfirmDialog title="Excluir esta conta?" confirmLabel="Excluir conta" onCancel={() => setConfirmDelete(false)}
           onConfirm={async () => { await deleteBill(edit.bill.id!); toast('Conta excluída'); onClose(); }}>
-          <p><strong>{edit.bill.description}</strong>, com {edit.installments.length > 1 ? `as ${edit.installments.length} parcelas` : 'a parcela'} e os comprovantes anexados, será apagada deste aparelho. Isso não pode ser desfeito.</p>
+          <p><strong>{edit.bill.description}</strong>, com {edit.installments.length > 1 ? `as ${edit.installments.length} parcelas` : 'a parcela'} e os comprovantes anexados, {isRecurring(edit.bill) ? ' (todos os meses já gerados)' : ''} será apagada deste aparelho. Isso não pode ser desfeito.</p>
         </ConfirmDialog>
       )}
     </Modal>

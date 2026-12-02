@@ -377,3 +377,13 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 /* 2.2.4: parcelas pagas */
 .inst-actions.two { grid-template-columns: 1fr 1fr; }
 .locked-actions { grid-column: 1 / -1; display: flex; gap: 8px; justify-content: flex-end; margin: 2px 0 6px; }
+
+/* 2.3.0 — conta recorrente mensal */
+.recurring-toggle { background: #f2f6f3; border-radius: 10px; padding: .55rem .7rem; margin: .2rem 0 .8rem; }
+.recurring-toggle small { display: block; font-weight: 400; }
+.recurring-toggle input { width: 1.35rem; height: 1.35rem; accent-color: var(--green, #1f9d55); flex: none; }
+.recurring-box { background: #eef6f0; border: 1px solid #cfe6d6; border-radius: 10px; padding: .6rem .75rem; margin: 0 0 .8rem; }
+.recurring-box.off { background: #f5f5f5; border-color: #e2e2e2; }
+.recurring-box p { margin: 0 0 .35rem; }
+.pill-mensal { font-size: .7rem; font-weight: 700; color: #14532d; background: #e7f6ec; border-radius: 999px; padding: .15rem .5rem; vertical-align: middle; }
+.pill-mensal.off { color: var(--muted); background: #eef3ef; }

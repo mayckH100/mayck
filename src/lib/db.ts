@@ -48,6 +48,20 @@ export interface Bill {
   bankName?: string;
   /** Categoria opcional (limite de gastos por categoria). */
   category?: string;
+  /** 2.3.0: conta que se repete todo mês (ex.: aluguel), sem nº de parcelas. Ausente = conta parcelada/avulsa. */
+  recurrence?: 'mensal';
+  /** 1 = gerando os meses; 0 = recorrência desativada (meses já gerados ficam). */
+  recurringActive?: 0 | 1;
+  /** Dia do vencimento (1 a 31; nos meses curtos cai no último dia). */
+  recurringDay?: number;
+  /** 1º vencimento (AAAA-MM-DD): define o "mês 1". */
+  recurringStart?: string;
+  /** Valor mensal usado nos meses gerados daqui para a frente. */
+  recurringAmountCents?: number;
+  /** Ao reativar: 1º vencimento a gerar de novo (os meses do período desativado não são criados). */
+  recurringFrom?: string;
+  /** Quando a recorrência foi desativada (AAAA-MM-DD). */
+  recurringEndedAt?: string;
   createdAt: number;
 }
 
@@ -55,7 +69,9 @@ export interface Installment {
   id?: number;
   billId: number;
   description: string;
+  /** Nº da parcela; na conta recorrente, o nº do mês desde o início (mês 1, 2, 3…). */
   number: number;
+  /** Nº de parcelas; 0 = conta recorrente mensal (sem fim). */
   total: number;
   amountCents: number;
   dueDate: string;
@@ -125,6 +141,8 @@ export class KofreDB extends Dexie {
         await tx.table('installments').update(it.id!, { paidCents: pay ? pay.amountCents : 0, receiptId: undefined });
       }
     });
+    // 2.3.0: conta recorrente mensal (campos novos opcionais em bills; contas existentes não mudam).
+    this.version(3).stores({ bills: '++id, createdAt, recurrence' });
     this.on('populate', (tx) => {
       tx.table('incomeTypes').bulkAdd(
         ['Salário', 'Renda extra', 'Benefício', 'Outro'].map((name) => ({ name, builtin: true })),

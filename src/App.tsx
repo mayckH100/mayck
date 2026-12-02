@@ -18,6 +18,7 @@ import { Alertas } from './pages/Alertas';
 import { Master } from './pages/Master';
 import { useSession } from './auth/session-context';
 import { APP_VERSION, unseenEntries, type ChangelogEntry } from './lib/changelog';
+import { ensureRecurringInstallments, installmentNumberLabel } from './lib/recurring';
 
 const svg = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -54,6 +55,8 @@ export default function App() {
   const closeWhatsNew = () => { setWhatsNew(null); void setSetting('versaoVista', APP_VERSION); };
 
   const checkPending = useCallback(async (force = false) => {
+    // Contas mensais: gera os meses que faltam (até o mês seguinte) antes de olhar as pendências.
+    await ensureRecurringInstallments().catch(() => 0);
     const snoozeUntil = await getSetting<number>('snoozeUntil', 0);
     if (!force && snoozeUntil > Date.now()) return;
     const all = await db.installments.where('paid').equals(0).toArray();
@@ -136,7 +139,7 @@ export default function App() {
             {pending.map((it) => (
               <li key={it.id} className={`item st-${it.dueDate < today ? 'vencida' : it.dueDate === today ? 'hoje' : 'breve'}`}>
                 <div className="item-main">
-                  <span className="item-title">{it.description}{it.total > 1 && <small> · {it.number}/{it.total}</small>}</span>
+                  <span className="item-title">{it.description}{(it.total > 1 || it.total === 0) && <small> · {installmentNumberLabel(it)}</small>}</span>
                   <span className="item-sub">{remainingCents(it) < it.amountCents ? `falta ${formatBRL(remainingCents(it))} de ${formatBRL(it.amountCents)}` : formatBRL(it.amountCents)} · {statusText(it.dueDate, today)}</span>
                 </div>
                 <button className="btn tiny primary" onClick={() => setPaying({ it, mode: 'total' })}>Pagar agora <small>(anexar comprovante)</small></button>

@@ -2,10 +2,22 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.2.4';
+export const APP_VERSION = '2.3.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.3.0',
+    data: '2026-12-02',
+    titulo: 'Conta que se repete todo mês',
+    itens: [
+      'Na Nova conta, ligue "🔁 Repete todo mês" para contas como aluguel, condomínio ou internet: é só informar o valor mensal e o dia do vencimento.',
+      'A conta entra sozinha todo mês no mesmo dia, até você desativar. Se o dia não existir no mês (ex.: 31), ela vence no último dia.',
+      'Na lista, essas contas aparecem com o selo "🔁 Mensal" e os meses como "mês 1", "mês 2"…',
+      'Ao editar, mude o valor ou o dia para os próximos meses (os pagos não mudam), desative ou reative a recorrência.',
+      'O Início já conta os próximos meses da conta mensal na previsão de 6 meses.',
+    ],
+  },
   {
     versao: '2.2.4',
     data: '2026-12-01',
