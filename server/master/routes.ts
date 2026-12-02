@@ -12,6 +12,7 @@ import {
 } from '../billing/service.js';
 import { CODE_RE, COUPON_TYPES, normalizeCode } from '../coupons/service.js';
 import { masterNovidadesRouter } from '../novidades/routes.js';
+import { masterWhatsappRouter } from './whatsapp.js';
 
 /**
  * Painel Master (só SUPERADMIN_EMAILS), no modelo do Master do MCKBOT, adaptado à assinatura individual (sem organizações):
@@ -22,6 +23,7 @@ import { masterNovidadesRouter } from '../novidades/routes.js';
 export const masterRouter = Router();
 masterRouter.use(requireSuperAdmin);
 masterRouter.use('/novidades', masterNovidadesRouter);
+masterRouter.use('/whatsapp', masterWhatsappRouter);
 
 const DAY = 86400_000;
 const STATUS = ['TRIAL', 'ATIVA', 'VENCIDA', 'BLOQUEADA', 'MASTER'] as const;

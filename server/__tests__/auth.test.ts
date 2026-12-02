@@ -167,7 +167,7 @@ describe('infra', () => {
   it('/healthz e /api/versao', async () => {
     expect((await request(app).get('/healthz')).body).toEqual({ ok: true, db: 'ok' });
     const v = await request(app).get('/api/versao');
-    expect(v.body.versao).toBe('2.4.0');
+    expect(v.body.versao).toBe('2.5.0');
     expect(v.body.commit).toBeTruthy();
   });
   it('planos públicos sem login', async () => {

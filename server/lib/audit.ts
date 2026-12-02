@@ -52,4 +52,9 @@ export const AUDIT_LABEL: Record<string, string> = {
   'master.announcement.activate': 'Novidade ativada',
   'master.announcement.deactivate': 'Novidade desativada',
   'master.announcement.delete': 'Novidade excluída',
+  'master.whatsapp.connect': 'Master iniciou a conexão do WhatsApp',
+  'master.whatsapp.disconnect': 'Master desconectou o WhatsApp',
+  'master.whatsapp.test': 'Master enviou mensagem de teste no WhatsApp',
+  'master.whatsapp.config': 'Master alterou as configurações do WhatsApp',
+  'whatsapp.optout': 'Respondeu SAIR no WhatsApp (avisos desligados)',
 };

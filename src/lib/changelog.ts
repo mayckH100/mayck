@@ -2,10 +2,20 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.4.0';
+export const APP_VERSION = '2.5.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.5.0',
+    data: '2026-12-02',
+    titulo: 'Códigos e avisos pelo WhatsApp',
+    itens: [
+      'O código de confirmação do celular e os alertas (conta vencendo, boleto novo, limite de gastos) agora podem chegar direto no seu WhatsApp.',
+      'Os avisos só vão para quem confirmou o celular e ligou o WhatsApp em Perfil → Alertas.',
+      'Não quer mais receber? É só responder SAIR na conversa. Para voltar, ligue de novo em Perfil → Alertas.',
+    ],
+  },
   {
     versao: '2.4.0',
     data: '2026-12-02',

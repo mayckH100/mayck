@@ -2,6 +2,9 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.5.0**: WhatsApp por **QR Code ou código de pareamento** (Baileys, não oficial, grátis) no Painel Master →
+WhatsApp: o dono conecta o próprio número e os códigos do celular e os alertas saem por ele (veja “WhatsApp por QR Code”).
+
 **Versão 2.4.0**: compartilhar com parceiro/família só por convite — login e senha criados na hora, contas sincronizadas
 entre os celulares do grupo (veja “Compartilhamento” abaixo).
 
@@ -70,6 +73,33 @@ uma cópia mínima das contas (descrição, valor, vencimento, status, categoria
   (registro único gravado antes do envio), entre 8h e 21h.
 
 Moeda em BRL, datas em dd/mm/aaaa (o campo de data usa esse formato em qualquer idioma do navegador), “hoje” calculado no fuso America/Sao_Paulo.
+
+## WhatsApp por QR Code (2.5.0)
+
+- **Painel Master → WhatsApp** (só Master): status (desconectado / conectando / aguardando leitura / conectado + número),
+  **Conectar por QR Code** (imagem que se renova sozinha), **Conectar por código** (número com DDI → código de 8
+  caracteres para *Aparelhos conectados → Conectar com número de telefone*), **Desconectar** (remove o aparelho do
+  celular e apaga a sessão), **Enviar mensagem de teste**, chave **Usar WhatsApp para alertas e verificação** e
+  **máximo de mensagens por hora**.
+- Nenhum número fixo no código: vale o número que o dono parear. Sessão do Baileys (credenciais + chaves do Signal) na
+  tabela `WaAuthState`, **cifrada com AES-256-GCM** com chave derivada (HKDF) do `SESSION_SECRET` já existente — nada de
+  variável nova. Reinício/“sono” do Render não perde a sessão: ao subir, o servidor reconecta sozinho. Trocar o
+  `SESSION_SECRET` invalida a sessão (é só ler o QR de novo). Trava no banco (`WaSession.leaseOwner`) impede duas
+  instâncias (deploy) de usarem a sessão ao mesmo tempo; no SIGTERM as chaves pendentes são gravadas antes de sair.
+- **Uso**: com a sessão conectada (ou reconectando) e a chave ligada, o provedor do código do celular vira `qr`
+  automaticamente, mesmo com `PHONE_VERIFY_PROVIDER=off` (só `twilio`/`console` escolhidos de propósito continuam
+  valendo); os Alertas também saem por ele (texto simples, sem modelos da Meta). Desconectado: volta ao comportamento
+  anterior (Cloud API se configurada, senão e-mail / sem confirmação do celular). Se o número não tiver WhatsApp ou o
+  limite da hora estourar no cadastro, a conta é criada sem confirmar o celular (como antes), sem travar.
+- **Proteção contra bloqueio**: uma mensagem por vez, espera aleatória de 3 a 8 s entre elas, máximo por hora (padrão
+  60, no Master), códigos com prioridade sobre alertas, horário de silêncio dos alertas (21h–8h), só envia alertas a
+  quem confirmou o número **e** deu opt-in, toda mensagem termina com “Responda SAIR para não receber mais”. A resposta
+  **SAIR** (ou PARAR/STOP, sozinha) de um cliente desliga o WhatsApp dos Alertas e grava `WaOptOut`; reconectar em
+  Perfil → Alertas desfaz. Mensagens de quem não é cliente, grupos, listas, status e canais são ignorados (é o número
+  pessoal do dono): não marca online, não baixa histórico.
+- Opcionais (todas com padrão): `WA_QR_MAX_PER_HOUR` (padrão inicial do máximo/hora), `WA_QR_MIN_DELAY_MS` /
+  `WA_QR_MAX_DELAY_MS` (3000/8000), `WA_QR_SEND_WAIT_MS` (espera a reconexão antes de desistir, 25000),
+  `WA_WEB_VERSION` (força a versão do WhatsApp Web se o WhatsApp recusar com 405).
 
 ## Compartilhamento (2.4.0)
 
@@ -188,7 +218,8 @@ public/           manifest, ícones (cofre com “K”, SVG + PNG)
 server/
   auth/           cadastro (código e-mail + celular), login, sessão/CSRF, esqueci senha, Master (SUPERADMIN_EMAILS)
   billing/        Mercado Pago (Checkout Pro, webhook x-signature), regras da assinatura, lembrete de vencimento
-  master/         Painel Master (dashboard, clientes, pagamentos, renovações, cupons, atividade, CSV)
+  master/         Painel Master (dashboard, clientes, pagamentos, renovações, cupons, WhatsApp, atividade, CSV)
+  whatsapp/       2.5.0: WhatsApp por QR Code (Baileys): sessão cifrada no banco, fila com limite, SAIR
   coupons/        cupons de desconto (preço final sempre calculado no servidor)
   novidades/      avisos do Master (pop-up) e marcação de visto
   perfil/         nome, senha, foto
@@ -205,5 +236,8 @@ prisma/           schema PostgreSQL + migrações (o SQLite dos testes é gerado
 - O fator de vencimento repete após 22/02/2025; o app escolhe a data (base antiga ou nova) mais próxima de hoje.
 - Avisos com o app fechado chegam pelos Alertas (WhatsApp/e-mail), que dependem da sincronização mínima: mudanças
   feitas offline só chegam ao servidor quando o app abre com internet.
+- WhatsApp por QR Code é **não oficial** (protocolo do WhatsApp Web): o WhatsApp pode bloquear números que mandam
+  mensagens em massa ou recebem denúncias, e desconecta o aparelho se o celular ficar ~14 dias sem internet. Com o
+  Render Free dormindo, a conexão cai junto e volta sozinha quando o serviço acorda (o envio espera até 25 s).
 - Os dados financeiros vivem no navegador do aparelho: limpar dados do Chrome apaga tudo. Faça backup.
 - Sem e-mail configurado em produção, cadastro e “Esqueci minha senha” não funcionam (o código não chega).

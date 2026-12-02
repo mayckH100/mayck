@@ -3,6 +3,8 @@ import { alertMail, esc, fmtBRL, sendMail } from '../lib/mailer.js';
 import { maskCelular } from '../lib/celular.js';
 import { sendWhatsApp, TEMPLATES, templateLang, waConfigured } from '../lib/whatsapp.js';
 import { isActive } from '../billing/service.js';
+import { qrManager } from '../whatsapp/manager.js';
+import { isOptedOut, withFooter } from '../whatsapp/optout.js';
 import type { AlertSettings, SyncedBill, SyncedInstallment } from '@prisma/client';
 
 /**
@@ -93,10 +95,18 @@ export async function dueAlerts(s: AlertSettings, name: string, bills: SyncedBil
   return out;
 }
 
+/** 2.5.0: texto do aviso para o WhatsApp por QR (sem modelo da Meta): título + linhas sem HTML + rodapé do SAIR. */
+export function alertText(a: Pick<PendingAlert, 'title' | 'lines'>): string {
+  const plain = (h: string) => h.replace(/<strong>(.*?)<\/strong>/g, '*$1*').replace(/<[^>]+>/g, '')
+    .replace(/&amp;/g, '&').replace(/&lt;/g, '<').replace(/&gt;/g, '>').replace(/&quot;/g, '"').replace(/&#39;/g, "'");
+  return withFooter([`*Minha Caixa Kofre* · ${a.title}`, '', ...a.lines.map(plain)].join('\n'));
+}
+
 /** Reserva + envia por e-mail e/ou WhatsApp. Devolve false se já tinha sido enviado (idempotência). */
 export async function deliver(user: { id: string; email: string; name: string }, s: AlertSettings, a: PendingAlert): Promise<'enviado' | 'falhou' | 'repetido' | 'sem_canal'> {
   const wantEmail = s.channelEmail;
-  const wantWa = s.channelWhatsapp && !!s.waPhone && !!s.waVerifiedAt && !!s.waOptInAt;
+  // WhatsApp só para quem confirmou o número E aceitou (opt-in) E não respondeu SAIR.
+  const wantWa = s.channelWhatsapp && !!s.waPhone && !!s.waVerifiedAt && !!s.waOptInAt && !(await isOptedOut(s.waPhone));
   if (!wantEmail && !wantWa) return 'sem_canal';
   if (a.type === 'LIMITE_80') {
     // Já passou de 100% neste mês? Não manda o de 80% depois.
@@ -117,11 +127,13 @@ export async function deliver(user: { id: string; email: string; name: string },
   }
   if (wantWa) {
     try {
-      await sendWhatsApp(s.waPhone!, { type: 'template', name: a.template.name, language: templateLang(), bodyParams: a.template.params });
+      // 2.5.0: WhatsApp por QR (número do dono, fila com limite) quando conectado; senão a Cloud API (modelos da Meta).
+      if (qrManager.usable()) await qrManager.sendText(s.waPhone!, alertText(a));
+      else await sendWhatsApp(s.waPhone!, { type: 'template', name: a.template.name, language: templateLang(), bodyParams: a.template.params });
       done.push('whatsapp');
     } catch (e) {
       errors.push(`whatsapp: ${(e as Error).message.slice(0, 120)}`);
-      if (!waConfigured()) console.warn(`[alertas] WhatsApp não configurado: aviso para ${maskCelular(s.waPhone)} não enviado`);
+      if (!waConfigured() && !qrManager.usable()) console.warn(`[alertas] WhatsApp não configurado: aviso para ${maskCelular(s.waPhone)} não enviado`);
     }
   }
   await prisma.alertLog.update({ where: { id: log.id }, data: { status: done.length ? 'ENVIADO' : 'FALHOU', channels: done.join(','), detail: errors.join('; ') || null } });

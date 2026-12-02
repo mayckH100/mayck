@@ -1,5 +1,32 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.5.0 — 02/12/2026
+
+WhatsApp por QR Code ou código de pareamento (Baileys 7.0.0-rc14, não oficial, grátis), conectado pelo Master.
+
+- **Painel Master → WhatsApp** (`src/pages/Master.tsx`, `server/master/whatsapp.ts`; só superadmin): status
+  (desconectado/conectando/aguardando leitura/conectado + número), **Conectar por QR Code** (data URL PNG, atualiza a
+  cada 2 s enquanto conecta), **Conectar por código** (número com DDI → código `ABCD-1234`, nunca gravado em log ou
+  auditoria), **Desconectar** (logout no celular + sessão apagada), **Enviar mensagem de teste**, chave **Usar WhatsApp
+  para alertas e verificação** (ligada por padrão) e **máximo por hora**. Rotas `GET /api/master/whatsapp`,
+  `POST /conectar-qr`, `POST /conectar-codigo`, `POST /desconectar`, `POST /teste`, `PUT /config`; auditoria
+  `master.whatsapp.*`.
+- **Sessão no banco, cifrada** (`server/whatsapp/authState.ts`, migração `0005_whatsapp_qr`): `WaAuthState`
+  (credenciais e chaves do Signal, AES-256-GCM com chave derivada por HKDF do `SESSION_SECRET`/`JWT_SECRET` — nenhuma
+  variável nova), `WaSession` (estado, número, configurações, trava entre instâncias) e `WaOptOut`. Reconexão
+  automática ao subir (`qrManager.init()`), espera exponencial, desligamento limpo no SIGTERM. Mesmo desenho do MCKBOT.
+- **Provedor "qr"** (`server/lib/phone.ts`): conectado (ou reconectando) + chave ligada → códigos do celular e código
+  de conexão dos Alertas saem pelo WhatsApp por QR, mesmo com `PHONE_VERIFY_PROVIDER=off`. Alertas
+  (`server/alertas/service.ts`) em texto simples com rodapé do SAIR. Desconectado: comportamento anterior, sem erro.
+  Cadastro com número sem WhatsApp / limite estourado: conta criada sem confirmar o celular (não trava).
+- **Anti-bloqueio** (`server/whatsapp/limiter.ts`): fila única, espera aleatória de 3–8 s, máximo por hora (padrão 60,
+  configurável), códigos com prioridade, recusa imediata quando estoura (cai no e-mail). Só envia alertas a quem
+  confirmou e aceitou; resposta **SAIR**/PARAR/STOP de cliente desliga o WhatsApp dos Alertas e confirma uma vez
+  (`server/whatsapp/optout.ts`); reconectar nos Alertas desfaz. Grupos, listas, status, canais e não clientes são
+  ignorados; não marca online e não baixa histórico (número pessoal).
+- Testes: `server/__tests__/whatsapp-qr.test.ts` (Baileys simulado) — cifra, estado no banco, limite, provedor,
+  cadastro, alertas, SAIR, rotas do Master, pareamento por código e restauração no boot.
+
 ## 2.4.0 — 02/12/2026
 
 Convite para parceiro/família com contas compartilhadas (só por convite).

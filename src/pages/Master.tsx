@@ -6,12 +6,12 @@ import { Field, Modal, MoneyInput, toast } from '../components/ui';
 
 /**
  * Painel Master (modelo do Master do MCKBOT, para a assinatura individual do Kofre):
- * Painel, Clientes (busca, filtro, paginação, detalhe e ações), Pagamentos, Renovações, Cupons, Novidades, Atividade e Config.
+ * Painel, Clientes (busca, filtro, paginação, detalhe e ações), Pagamentos, Renovações, Cupons, Novidades, WhatsApp, Atividade e Config.
  */
-type Tab = 'painel' | 'clientes' | 'pagamentos' | 'renovacoes' | 'cupons' | 'novidades' | 'atividade' | 'config';
+type Tab = 'painel' | 'clientes' | 'pagamentos' | 'renovacoes' | 'cupons' | 'novidades' | 'whatsapp' | 'atividade' | 'config';
 const TABS: [Tab, string][] = [
   ['painel', 'Painel'], ['clientes', 'Clientes'], ['pagamentos', 'Pagamentos'], ['renovacoes', 'Renovações'],
-  ['cupons', 'Cupons'], ['novidades', 'Novidades'], ['atividade', 'Atividade'], ['config', 'Config'],
+  ['cupons', 'Cupons'], ['novidades', 'Novidades'], ['whatsapp', 'WhatsApp'], ['atividade', 'Atividade'], ['config', 'Config'],
 ];
 const LABEL: Record<string, string> = { TRIAL: 'Teste', ATIVA: 'Ativa', VENCIDA: 'Vencida', BLOQUEADA: 'Bloqueada', MASTER: 'Master' };
 const PAY_LABEL: Record<string, string> = { approved: 'Aprovado', pending: 'Pendente', in_process: 'Em análise', authorized: 'Autorizado', rejected: 'Recusado', cancelled: 'Cancelado', refunded: 'Estornado', charged_back: 'Chargeback', in_mediation: 'Em disputa' };
@@ -64,6 +64,7 @@ export function Master({ onBack }: { onBack: () => void }) {
       {tab === 'renovacoes' && <Renovacoes open={setDetail} />}
       {tab === 'cupons' && <Cupons />}
       {tab === 'novidades' && <Novidades />}
+      {tab === 'whatsapp' && <WhatsApp />}
       {tab === 'atividade' && <Atividade open={setDetail} />}
       {tab === 'config' && <Config />}
       {detail && <ClienteDetalhe id={detail} onClose={() => setDetail(null)} />}
@@ -403,6 +404,110 @@ function Novidades() {
           ))}
           {data && !data.items.length && <li className="empty">Nenhuma novidade publicada.</li>}
         </ul>
+      </div>
+    </>
+  );
+}
+
+// ---------- WhatsApp (2.5.0: QR Code / código de pareamento) ----------
+interface WaView {
+  status: 'NOT_CONNECTED' | 'CONNECTING' | 'QR_PENDING' | 'CONNECTED'; phone: string | null; phoneMasked: string | null; qr: string | null;
+  pairing: { expiresAt: string; phone: string } | null; lastError: string | null; reconnecting: boolean; usable: boolean;
+  settings: { useForAlerts: boolean; maxPerHour: number }; usage: { sentLastHour: number; maxPerHour: number; queued: number };
+  pairingCode?: string; pairingExpiresAt?: string;
+}
+const WA_STATUS: Record<WaView['status'], [string, string]> = {
+  NOT_CONNECTED: ['Desconectado', 'vencida'], CONNECTING: ['Conectando…', 'trial'], QR_PENDING: ['Aguardando leitura', 'trial'], CONNECTED: ['Conectado', 'ativa'],
+};
+function WhatsApp() {
+  const [v, setV] = useState<WaView | null>(null);
+  const [error, setError] = useState('');
+  const [busy, setBusy] = useState('');
+  const [mode, setMode] = useState<'qr' | 'codigo'>('qr');
+  const [pairPhone, setPairPhone] = useState('55');
+  const [code, setCode] = useState<{ code: string; expiresAt: string } | null>(null);
+  const [testPhone, setTestPhone] = useState('55');
+  const [testText, setTestText] = useState('');
+  const [max, setMax] = useState(60);
+  const load = () => get<WaView>('/master/whatsapp').then((d) => { setV(d); setError(''); }).catch((e) => setError(errMsg(e)));
+  useEffect(() => { load(); }, []);
+  useEffect(() => { if (v) setMax(v.settings.maxPerHour); }, [v?.settings.maxPerHour]);
+  // Atualiza sozinho: a cada 2 s enquanto conecta ou mostra o QR (o QR muda a cada ~20 s); a cada 15 s no resto.
+  const fast = !!v && (v.status === 'CONNECTING' || v.status === 'QR_PENDING');
+  useEffect(() => { const t = setInterval(load, fast ? 2000 : 15000); return () => clearInterval(t); }, [fast]);
+  useEffect(() => { if (v?.status === 'CONNECTED') setCode(null); }, [v?.status]);
+  const run = async (key: string, fn: () => Promise<WaView>, ok?: string) => {
+    setBusy(key); setError('');
+    try { const d = await fn(); setV(d); if (ok) toast(ok); return d; } catch (e) { setError(errMsg(e)); return null; } finally { setBusy(''); }
+  };
+  if (!v) return <div className="card">{error ? <div className="alert err" role="alert">{error}</div> : <p className="muted">Carregando…</p>}</div>;
+  const [label, cls] = WA_STATUS[v.status];
+  const connected = v.status === 'CONNECTED';
+  return (
+    <>
+      <div className="card">
+        <div className="row between wrap gap">
+          <h3 className="card-title">WhatsApp (QR Code)</h3>
+          <span className={`badge st-${cls}`}>{v.reconnecting ? 'Reconectando…' : label}</span>
+        </div>
+        {connected && <p>Número conectado: <strong>{v.phone}</strong></p>}
+        {!connected && v.reconnecting && v.phone && <p className="small">Sessão salva de <strong>{v.phoneMasked}</strong>: reconectando sozinho.</p>}
+        {v.lastError && !connected && <div className="alert info small" role="status">{v.lastError}</div>}
+        {error && <div className="alert err" role="alert">{error}</div>}
+
+        {!connected && !v.reconnecting && <>
+          <div className="segmented mt">
+            <button type="button" className={mode === 'qr' ? 'on' : ''} onClick={() => setMode('qr')}>QR Code</button>
+            <button type="button" className={mode === 'codigo' ? 'on' : ''} onClick={() => setMode('codigo')}>Código pelo número</button>
+          </div>
+          {mode === 'qr' && <div className="mt">
+            {v.qr ? <div className="wa-qr">
+              <img src={v.qr} alt="QR Code para conectar o WhatsApp" width={260} height={260} />
+              <p className="small">No celular: WhatsApp → <strong>Aparelhos conectados</strong> → <strong>Conectar aparelho</strong> e aponte para o código. Ele se renova sozinho.</p>
+            </div> : v.status === 'CONNECTING' || v.status === 'QR_PENDING' ? <p className="muted">Gerando o QR Code…</p> : null}
+            <button className="btn primary" disabled={!!busy} onClick={() => run('qr', () => post('/master/whatsapp/conectar-qr'))}>{busy === 'qr' ? 'Abrindo…' : v.qr ? 'Gerar novo QR Code' : 'Conectar por QR Code'}</button>
+          </div>}
+          {mode === 'codigo' && <form className="mt" onSubmit={async (e) => {
+            e.preventDefault();
+            const d = await run('code', () => post('/master/whatsapp/conectar-codigo', { phone: pairPhone }));
+            if (d?.pairingCode) setCode({ code: d.pairingCode, expiresAt: d.pairingExpiresAt! });
+          }}>
+            <Field label="Seu número do WhatsApp (com DDI)" hint="Ex.: 55 11 91234-5678"><input inputMode="tel" value={pairPhone} onChange={(e) => setPairPhone(e.target.value)} /></Field>
+            <button className="btn primary" disabled={!!busy}>{busy === 'code' ? 'Gerando… (até 25 s)' : code ? 'Gerar outro código' : 'Conectar por código'}</button>
+            {code && <div className="wa-code mt">
+              <div className="wa-code-value">{code.code}</div>
+              <p className="small">No celular: WhatsApp → <strong>Aparelhos conectados</strong> → <strong>Conectar aparelho</strong> → <strong>Conectar com número de telefone</strong> e digite o código. Vale até {new Date(code.expiresAt).toLocaleTimeString('pt-BR', { hour: '2-digit', minute: '2-digit' })}.</p>
+            </div>}
+          </form>}
+        </>}
+
+        {(connected || v.reconnecting || v.status === 'QR_PENDING') && <div className="row gap wrap mt">
+          <button className="btn danger" disabled={!!busy} onClick={() => confirm('Desconectar o WhatsApp? O aparelho sai da lista do celular e será preciso ler o QR Code de novo.') && run('off', () => post('/master/whatsapp/desconectar'), 'WhatsApp desconectado')}>{busy === 'off' ? 'Desconectando…' : 'Desconectar'}</button>
+        </div>}
+        <p className="small muted mt">Conexão não oficial (como o WhatsApp Web), pelo seu número pessoal. As mensagens do Kofre aparecem nas suas conversas como enviadas por você. O WhatsApp pode desconectar o aparelho se o celular ficar muitos dias sem internet.</p>
+      </div>
+
+      <div className="card">
+        <h3 className="card-title">Enviar mensagem de teste</h3>
+        <form onSubmit={(e) => { e.preventDefault(); run('test', () => post('/master/whatsapp/teste', { phone: testPhone, text: testText || undefined }), 'Mensagem enviada'); }}>
+          <div className="grid2">
+            <Field label="Número (com DDI)"><input inputMode="tel" value={testPhone} onChange={(e) => setTestPhone(e.target.value)} /></Field>
+            <Field label="Texto (opcional)"><input value={testText} maxLength={500} placeholder="Mensagem de teste do Minha Caixa Kofre…" onChange={(e) => setTestText(e.target.value)} /></Field>
+          </div>
+          <button className="btn" disabled={!!busy || !(connected || v.reconnecting)}>{busy === 'test' ? 'Enviando…' : 'Enviar mensagem de teste'}</button>
+        </form>
+      </div>
+
+      <div className="card">
+        <h3 className="card-title">Uso e proteção do número</h3>
+        <label className="switch-row"><span>Usar WhatsApp para alertas e verificação</span>
+          <input type="checkbox" checked={v.settings.useForAlerts} disabled={!!busy} onChange={(e) => run('cfg', () => put('/master/whatsapp/config', { useForAlerts: e.target.checked }), 'Salvo')} /></label>
+        <p className="small muted">{v.usable ? 'Ativo: códigos de confirmação do celular e alertas (vencimentos, boleto novo, limite) saem por este WhatsApp.' : 'Inativo agora: códigos e alertas seguem por e-mail (ou não são enviados por WhatsApp).'}</p>
+        <div className="row gap wrap">
+          <Field label="Máximo de mensagens por hora"><input type="number" min={1} max={300} value={max} onChange={(e) => setMax(Number(e.target.value))} /></Field>
+          <button className="btn small" disabled={!!busy || max === v.settings.maxPerHour} onClick={() => run('cfg', () => put('/master/whatsapp/config', { maxPerHour: max }), 'Salvo')}>Salvar</button>
+        </div>
+        <p className="small muted">Na última hora: {v.usage.sentLastHour} de {v.usage.maxPerHour} mensagens{v.usage.queued ? ` · ${v.usage.queued} na fila` : ''}. Espera aleatória de 3 a 8 s entre mensagens; só recebe quem confirmou o celular e aceitou os avisos; toda mensagem termina com “Responda SAIR para não receber mais”.</p>
       </div>
     </>
   );

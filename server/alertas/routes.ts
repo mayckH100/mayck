@@ -9,6 +9,8 @@ import { normalizeCelular, maskCelular, onlyDigits } from '../lib/celular.js';
 import { safeEqual, sha256 } from '../lib/crypto.js';
 import { sendWhatsAppCode } from '../lib/phone.js';
 import { waConfigured } from '../lib/whatsapp.js';
+import { qrManager } from '../whatsapp/manager.js';
+import { clearOptOut } from '../whatsapp/optout.js';
 import { isProd } from '../config.js';
 import { parseLimits, processUser } from './service.js';
 
@@ -43,7 +45,7 @@ async function view(userId: string) {
     sync: { consent: !!s.syncConsentAt, consentAt: s.syncConsentAt?.toISOString() ?? null, lastSyncAt: s.lastSyncAt?.toISOString() ?? null },
     spent: { month: s.spentMonth, cents: s.spentCents, byCategory: parseLimits(s.spentByCategoryJson) },
     whatsapp: {
-      available: waConfigured() || !isProd(),
+      available: qrManager.usable() || waConfigured() || !isProd(),
       phone: maskCelular(s.waPhone), connected: !!(s.waPhone && s.waVerifiedAt && s.waOptInAt), optInAt: s.waOptInAt?.toISOString() ?? null,
       pendingPhone: s.waCodeExpiresAt && s.waCodeExpiresAt > new Date() ? maskCelular(s.waPendingPhone) : null,
       signupPhone: user.phoneVerifiedAt ? maskCelular(user.celular) : null,
@@ -166,6 +168,7 @@ alertasRouter.post('/whatsapp/confirmar', ah(async (req, res) => {
     throw new HttpError(left <= 0 ? 429 : 400, left <= 0 ? 'Muitas tentativas com código errado. Peça um novo código.' : `Código incorreto. Você ainda tem ${left} tentativa${left === 1 ? '' : 's'}.`);
   }
   const now = new Date();
+  await clearOptOut(s.waPendingPhone); // conectou de novo = voltou a aceitar (desfaz um SAIR antigo)
   await prisma.alertSettings.update({ where: { id: s.id }, data: { waPhone: s.waPendingPhone, waVerifiedAt: now, waOptInAt: now, channelWhatsapp: true, waPendingPhone: null, waCodeHash: null, waCodeExpiresAt: null, waAttempts: 0 } });
   res.json(await view(req.auth!.userId));
 }));
@@ -177,6 +180,7 @@ alertasRouter.post('/whatsapp/usar-cadastro', ah(async (req, res) => {
   if (!user.celular || !user.phoneVerifiedAt) throw badRequest('O celular do cadastro ainda não foi confirmado. Informe o número para receber um código.');
   await settingsOf(user.id);
   const now = new Date();
+  await clearOptOut(user.celular);
   await prisma.alertSettings.update({ where: { userId: user.id }, data: { waPhone: user.celular, waVerifiedAt: user.phoneVerifiedAt, waOptInAt: now, channelWhatsapp: true } });
   res.json(await view(user.id));
 }));

@@ -379,3 +379,43 @@ model SharedRecord {
   @@unique([householdId, tableName, uuid])
   @@index([householdId, serverUpdatedAt])
 }
+
+/// 2.5.0 — WhatsApp por QR Code / código de pareamento (Baileys, não oficial), conectado pelo Master.
+/// Linha única "principal": estado da conexão, número conectado, configurações do envio e trava entre instâncias
+/// (no deploy do Render a instância nova sobe antes da antiga cair; só uma pode usar a sessão por vez).
+model WaSession {
+  id           String    @id @default("principal")
+  status       String    @default("NOT_CONNECTED")
+  /// Número conectado, só dígitos com DDI (ex.: 5511912345678). Nunca fixo no código: vem do aparelho pareado.
+  phone        String?
+  connectedAt  DateTime?
+  lastError    String?
+  /// "Usar WhatsApp para alertas e verificação" (Master). Só vale com a sessão conectada.
+  useForAlerts Boolean   @default(true)
+  /// Máximo de mensagens por hora (proteção contra bloqueio do número).
+  maxPerHour   Int       @default(60)
+  leaseOwner   String?
+  leaseUntil   DateTime?
+  updatedAt    DateTime  @updatedAt
+}
+
+/// Estado de autenticação do Baileys (credenciais e chaves do Signal), cifrado com AES-256-GCM
+/// (chave derivada do SESSION_SECRET). Substitui os arquivos em disco, que se perdem no Render.
+model WaAuthState {
+  id        String   @id @default(cuid())
+  sessionId String
+  type      String
+  keyId     String
+  dataEnc   String
+  updatedAt DateTime @updatedAt
+
+  @@unique([sessionId, type, keyId])
+  @@index([sessionId])
+}
+
+/// Números que responderam SAIR: não recebem mais avisos do Kofre pelo WhatsApp (até reativarem nos Alertas).
+model WaOptOut {
+  phone     String   @id
+  userId    String?
+  createdAt DateTime @default(now())
+}

@@ -11,7 +11,7 @@ import { createSession, destroySession, requireAuth } from './session.js';
 import { ensureSuperAdmin } from './superadmin.js';
 import { normalizeCelular, maskCelular, onlyDigits } from '../lib/celular.js';
 import { isPlaceholderEmail, sendMailLater, signupCodeMail, accountExistsMail, welcomeMail, resetMail, passwordChangedMail, appLink } from '../lib/mailer.js';
-import { phoneChannelLabel, phoneVerificationEnabled, sendPhoneCode } from '../lib/phone.js';
+import { phoneChannelLabel, phoneProvider, phoneVerificationEnabled, sendPhoneCode } from '../lib/phone.js';
 import { getSettings, startTrial, subscriptionView } from '../billing/service.js';
 import { audit } from '../lib/audit.js';
 
@@ -149,7 +149,11 @@ authRouter.post('/register/confirm', ipLimiter, ah(async (req, res) => {
   const dup = await prisma.user.findFirst({ where: { celular: p.celular }, select: { id: true } });
   if (dup) { await prisma.pendingSignup.deleteMany({ where: { id: p.id } }); throw new HttpError(409, DUP_MSG, { code: 'DUPLICATE' }); }
   await prisma.pendingSignup.update({ where: { id: p.id }, data: { emailVerifiedAt: new Date() } });
+  const provider = phoneProvider();
   const sent = await issuePhoneCode(p.id, p.celular, true);
+  // 2.5.0: WhatsApp por QR não conseguiu entregar (número sem WhatsApp, limite por hora, conexão caiu):
+  // segue como antes da 2.5.0 (celular salvo sem confirmação) em vez de travar o cadastro.
+  if (!sent && provider === 'qr') return createAccount(req, res, p, false);
   res.status(202).json({
     pending: true, step: 'phone', celular: maskCelular(p.celular), channel: phoneChannelLabel(),
     message: sent ? phoneSentMsg() : `Não conseguimos enviar o código por ${phoneChannelLabel()} agora. Toque em "Reenviar código" em instantes.`,

@@ -402,3 +402,9 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .share-intro li { margin: .25rem 0; }
 .stack { display: grid; gap: .35rem; }
 .stack .small { margin: 0 0 .5rem; }
+
+/* 2.5.0 — Painel Master → WhatsApp (QR Code / código de pareamento) */
+.wa-qr { display: flex; flex-direction: column; align-items: center; gap: .5rem; margin: .5rem 0 1rem; text-align: center; }
+.wa-qr img { width: 260px; height: 260px; max-width: 100%; background: #fff; border-radius: 12px; padding: 8px; box-shadow: 0 1px 4px rgb(0 0 0 / .12); image-rendering: pixelated; }
+.wa-code { text-align: center; }
+.wa-code-value { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .25rem; background: #eef5f0; border-radius: 12px; padding: .6rem 1rem; display: inline-block; }
