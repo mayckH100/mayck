@@ -46,7 +46,7 @@ export function Perfil({ onBack, onAlerts, onMaster }: { onBack: () => void; onA
   const savePw = (e: FormEvent) => {
     e.preventDefault();
     if (pw.nova !== pw.conf) return setError('A confirmação não confere com a nova senha.');
-    run('senha', async () => { await post('/perfil/senha', { atual: pw.atual, nova: pw.nova }); setPw({ atual: '', nova: '', conf: '' }); toast('Senha alterada. As outras sessões foram encerradas.'); });
+    run('senha', async () => { await post('/perfil/senha', { atual: pw.atual, nova: pw.nova }); setPw({ atual: '', nova: '', conf: '' }); if (me.user.mustChangePassword) setMe({ ...me, user: { ...me.user, mustChangePassword: false } }); toast('Senha alterada. As outras sessões foram encerradas.'); });
   };
   const onPhoto = (file?: File) => file && run('foto', async () => { setMe(await put<Me>('/perfil/foto', { dataUrl: await resizeImage(file) })); toast('Foto atualizada'); });
   const removePhoto = () => run('foto', async () => { setMe(await del<Me>('/perfil/foto')); });
@@ -61,7 +61,8 @@ export function Perfil({ onBack, onAlerts, onMaster }: { onBack: () => void; onA
         <Avatar me={me} size={72} />
         <div className="grow">
           <strong>{me.user.name}</strong>
-          <div className="muted small">{me.user.email}</div>
+          {me.user.email && <div className="muted small">{me.user.email}</div>}
+          {me.user.login && <div className="muted small">Login: <strong>{me.user.login}</strong></div>}
           {me.user.celular && <div className="muted small">{me.user.celular}{me.user.phoneVerified ? ' · confirmado' : ''}</div>}
           <div className="row gap wrap mt">
             <button className="btn small" disabled={!!busy || offline} onClick={() => fileRef.current?.click()}>{busy === 'foto' ? 'Enviando…' : 'Trocar foto'}</button>
@@ -74,10 +75,14 @@ export function Perfil({ onBack, onAlerts, onMaster }: { onBack: () => void; onA
       <div className="card">
         <h3 className="card-title">Assinatura</h3>
         <p><span className={`badge st-${s.status.toLowerCase()}`}>{STATUS_LABEL[s.status]}</span></p>
+        {s.sharedBy ? (
+          <p className="small muted">Você usa o Kofre pela assinatura de <strong>{s.sharedBy}</strong>, que te convidou. Não há nada para pagar.{s.validUntil && <> Válida até <strong>{fmtDateTime(s.validUntil)}</strong>.</>}</p>
+        ) : <>
         {s.status !== 'MASTER' && s.validUntil && <p className="small muted">{s.status === 'TRIAL' ? 'Teste grátis até' : 'Válida até'} <strong>{fmtDateTime(s.validUntil)}</strong> · {formatBRL(s.priceCents)}/mês</p>}
         {s.lastPayment && <p className="small muted">Último pagamento: {fmtDateTime(s.lastPayment.at)}{s.lastPayment.amountCents != null ? ` · ${formatBRL(s.lastPayment.amountCents)}` : ''}</p>}
         {s.status !== 'MASTER' && <CheckoutButton priceCents={s.priceCents} disabled={!!busy || offline} label={s.status === 'TRIAL' ? `Assinar agora (${formatBRL(s.priceCents)}/mês)` : 'Pagar mais 1 mês'} />}
         {s.status !== 'MASTER' && <p className="small muted">Pix ou cartão pelo Mercado Pago. Cada pagamento soma 1 mês ao vencimento.</p>}
+        </>}
       </div>
 
       <button className="card as-link" onClick={onAlerts}>
@@ -98,8 +103,9 @@ export function Perfil({ onBack, onAlerts, onMaster }: { onBack: () => void; onA
         <button className="btn primary" disabled={!!busy || offline || name.trim() === me.user.name}>{busy === 'nome' ? 'Salvando…' : 'Salvar nome'}</button>
       </form>
 
-      <form className="card" onSubmit={savePw}>
+      <form className="card" id="trocar-senha" onSubmit={savePw}>
         <h3 className="card-title">Trocar senha</h3>
+        {me.user.mustChangePassword && <p className="alert info small">Você entrou com a senha do convite. Que tal criar uma senha só sua? Use a senha do convite como "Senha atual".</p>}
         <Field label="Senha atual"><input type="password" autoComplete="current-password" required value={pw.atual} onChange={(e) => setPw({ ...pw, atual: e.target.value })} /></Field>
         <Field label="Nova senha" hint="Mínimo de 8 caracteres"><input type="password" autoComplete="new-password" required minLength={8} value={pw.nova} onChange={(e) => setPw({ ...pw, nova: e.target.value })} /></Field>
         <Field label="Repita a nova senha"><input type="password" autoComplete="new-password" required minLength={8} value={pw.conf} onChange={(e) => setPw({ ...pw, conf: e.target.value })} /></Field>

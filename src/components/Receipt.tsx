@@ -191,10 +191,13 @@ export function ReceiptViewer({ receiptId, onClose }: { receiptId: number; onClo
   const [url, setUrl] = useState<string | null>(null);
   const [mime, setMime] = useState('');
   const [name, setName] = useState('');
+  const [elsewhere, setElsewhere] = useState(false);
   useEffect(() => {
     let u: string | null = null;
     db.receipts.get(receiptId).then((r) => {
       if (!r) return;
+      // 2.4.0: comprovante grande lançado em outro aparelho do compartilhamento (o arquivo ficou lá).
+      if (r.localOnly && !r.blob?.size) { setElsewhere(true); setName(r.name); return; }
       u = URL.createObjectURL(r.blob);
       setUrl(u);
       setMime(r.mime);
@@ -208,7 +211,8 @@ export function ReceiptViewer({ receiptId, onClose }: { receiptId: number; onClo
         <a className="btn" href={url} download={name}>Baixar</a>
         <button className="btn primary" onClick={() => shareOrDownload(receiptId)}>Compartilhar</button>
       </>}>
-      {!url && <p className="muted">Carregando…</p>}
+      {elsewhere && <p className="type-note"><span aria-hidden="true">📱</span><span>O comprovante <strong>{name}</strong> é maior que 1,5 MB e ficou só no aparelho de quem lançou o pagamento. Peça para essa pessoa abrir ou compartilhar.</span></p>}
+      {!url && !elsewhere && <p className="muted">Carregando…</p>}
       {url && mime.startsWith('image/') && <img className="receipt-img" src={url} alt="Comprovante" />}
       {url && mime === 'application/pdf' && (
         <>

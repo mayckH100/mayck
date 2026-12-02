@@ -5,7 +5,7 @@ import { env } from '../config.js';
 import { ah, badRequest, HttpError } from '../lib/http.js';
 import { publicUrl, paymentApprovedMail, sendMailLater } from '../lib/mailer.js';
 import { requireAuth } from '../auth/session.js';
-import { getSettings, isActive, renew, revokePayment, subscriptionView, MIN_PRICE_CENTS } from './service.js';
+import { getSettings, isActive, renew, revokePayment, sharedOwnerOf, subscriptionView, MIN_PRICE_CENTS } from './service.js';
 import { audit } from '../lib/audit.js';
 import { CouponError, priceWithCoupon, redeemCoupon, revertRedemption } from '../coupons/service.js';
 import { billingConfigured, createPreference, getPayment, MpError, mpFriendly, parseReference, verifySignature, type MpPayment } from './mercadopago.js';
@@ -73,6 +73,8 @@ billingRouter.get('/status', requireAuth, ah(async (req, res) => {
 
 billingRouter.post('/checkout', requireAuth, ah(async (req, res) => {
   if (req.auth!.isSuperAdmin) throw badRequest('Conta Master: o acesso é livre, não há o que pagar.');
+  const owner = await sharedOwnerOf(req.auth!.userId);
+  if (owner) throw badRequest(`Seu acesso é pela assinatura de ${owner.name}. Quem paga a mensalidade é quem te convidou.`);
   if (!billingConfigured()) throw new HttpError(503, 'Pagamento online ainda não configurado. Fale com o suporte.');
   const body = z.object({ coupon: z.string().trim().max(40).optional().nullable() }).parse(req.body ?? {});
   let { priceCents } = await getSettings();

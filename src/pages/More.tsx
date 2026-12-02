@@ -9,8 +9,9 @@ import { ListRow } from '../components/ListRow';
 import { InstallButton } from '../components/InstallButton';
 import { addIncomeType, deleteIncomeType, FALLBACK_TYPE, renameIncomeType } from '../lib/incomeTypes';
 import type { IncomeType } from '../lib/db';
+import { currentGroup } from '../lib/shared';
 
-export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () => void; onProfile: () => void; onAlerts: () => void }) {
+export function More({ onComingSoon, onProfile, onAlerts, onShare }: { onComingSoon: () => void; onProfile: () => void; onAlerts: () => void; onShare: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
   const [busy, setBusy] = useState(false);
   const notifOn = useLiveQuery(() => getSetting('notifications', false), []);
@@ -27,7 +28,10 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
 
   const doImport = async (file?: File) => {
     if (!file) return;
-    if (!confirm('Importar este backup vai SUBSTITUIR todos os dados atuais deste aparelho. Continuar?')) return;
+    const shared = !!(await currentGroup());
+    if (!confirm(shared
+      ? 'Importar este backup vai SUBSTITUIR todos os dados atuais deste aparelho E do controle compartilhado (quem você convidou também verá a troca). Continuar?'
+      : 'Importar este backup vai SUBSTITUIR todos os dados atuais deste aparelho. Continuar?')) return;
     setBusy(true);
     try {
       const r = await importBackup(await file.text());
@@ -56,6 +60,7 @@ export function More({ onComingSoon, onProfile, onAlerts }: { onComingSoon: () =
       <div className="list-group">
         <ListRow icon="👤" title="Perfil e assinatura" subtitle="Nome, foto, senha, assinatura e sair" onClick={onProfile} />
         <ListRow icon="🔔" title="Alertas" subtitle="Avisos por WhatsApp e e-mail e limite de gastos do mês" onClick={onAlerts} />
+        <ListRow icon="👥" title="Compartilhar com parceiro/família" subtitle="Convide quem divide as contas com você: cada um vê e lança no mesmo controle" onClick={onShare} />
       </div>
 
       <div className="card">

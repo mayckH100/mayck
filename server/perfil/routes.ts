@@ -27,7 +27,7 @@ perfilRouter.post('/senha', ah(async (req, res) => {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: req.auth!.userId } });
   if (!(await bcrypt.compare(body.atual, user.passwordHash))) throw new HttpError(400, 'Senha atual incorreta.', { code: 'SENHA_ATUAL' });
   if (body.atual === body.nova) throw badRequest('A nova senha precisa ser diferente da atual.');
-  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(body.nova, process.env.VITEST ? 4 : 12) } });
+  await prisma.user.update({ where: { id: user.id }, data: { passwordHash: await bcrypt.hash(body.nova, process.env.VITEST ? 4 : 12), mustChangePassword: false } });
   // Encerra as outras sessões (fica só esta).
   await prisma.session.deleteMany({ where: { userId: user.id, id: { not: req.auth!.sessionId } } });
   sendMailLater(passwordChangedMail({ to: user.email, name: user.name }));

@@ -30,6 +30,10 @@ model User {
   avatarUpdatedAt DateTime?
   /// Último acesso (login ou uso com a sessão, atualizado no máximo a cada 5 min).
   lastSeenAt      DateTime?
+  /// 2.4.0: login gerado no convite (ex.: maria.silva.427). Quem entra pelo convite usa login OU e-mail.
+  login           String?   @unique
+  /// 2.4.0: senha gerada pelo convite; o app sugere trocar.
+  mustChangePassword Boolean @default(false)
   createdAt       DateTime  @default(now())
   updatedAt       DateTime  @updatedAt
 
@@ -38,6 +42,7 @@ model User {
   subscription  Subscription?
   events        BillingEvent[]
   alertSettings AlertSettings?
+  membership    HouseholdMember?
 }
 
 model Session {
@@ -327,4 +332,50 @@ model AnnouncementView {
 
   @@unique([announcementId, userId])
   @@index([userId])
+}
+
+/// 2.4.0 — Compartilhamento com parceiro/família: um grupo por dono. Só existe quando o dono liga o compartilhamento.
+model Household {
+  id        String            @id @default(cuid())
+  ownerId   String            @unique
+  createdAt DateTime          @default(now())
+  updatedAt DateTime          @updatedAt
+  members   HouseholdMember[]
+  records   SharedRecord[]
+}
+
+/// Quem participa do grupo. role: dono | membro. Um usuário participa de no máximo um grupo.
+/// O acesso do membro segue a assinatura do dono (sem cobrança separada).
+model HouseholdMember {
+  id          String    @id @default(cuid())
+  householdId String
+  userId      String    @unique
+  role        String    @default("membro")
+  /// Celular informado no convite (só para o link do WhatsApp; não é o celular de login).
+  phone       String?
+  invitedBy   String?
+  createdAt   DateTime  @default(now())
+  household   Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+  user        User      @relation(fields: [userId], references: [id], onDelete: Cascade)
+
+  @@index([householdId])
+}
+
+/// Dados financeiros compartilhados do grupo: um registro por linha do app (conta, parcela, pagamento, renda,
+/// recebimento, tipo de renda, comprovante), identificado pelo uuid. data = JSON do registro (texto).
+/// Última gravação vence (clientUpdatedAt). Exclusão = deleted true (lápide, para os outros aparelhos apagarem).
+model SharedRecord {
+  id              String    @id @default(cuid())
+  householdId     String
+  tableName       String
+  uuid            String
+  data            String    @default("{}")
+  deleted         Boolean   @default(false)
+  clientUpdatedAt DateTime
+  updatedBy       String?
+  serverUpdatedAt DateTime  @updatedAt
+  household       Household @relation(fields: [householdId], references: [id], onDelete: Cascade)
+
+  @@unique([householdId, tableName, uuid])
+  @@index([householdId, serverUpdatedAt])
 }

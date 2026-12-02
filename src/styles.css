@@ -387,3 +387,18 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .recurring-box p { margin: 0 0 .35rem; }
 .pill-mensal { font-size: .7rem; font-weight: 700; color: #14532d; background: #e7f6ec; border-radius: 999px; padding: .15rem .5rem; vertical-align: middle; }
 .pill-mensal.off { color: var(--muted); background: #eef3ef; }
+
+/* 2.4.0 — compartilhar com parceiro/família */
+.cred-box { background: #f2f6f3; border-radius: 12px; padding: .7rem .85rem; margin: .4rem 0 .8rem; display: grid; gap: .45rem; }
+.cred-box div { display: flex; justify-content: space-between; gap: .8rem; align-items: baseline; }
+.cred-box span { color: var(--muted); font-size: .85rem; }
+.cred-box strong { word-break: break-all; text-align: right; }
+.cred-box .mono { font-size: 1.1rem; letter-spacing: .04em; color: inherit; }
+.btn.whatsapp { background: #25d366; color: #fff; border-color: #25d366; text-decoration: none; }
+.member { flex-wrap: wrap; }
+.member-actions { display: flex; gap: .4rem; flex-wrap: wrap; width: 100%; margin-top: .4rem; }
+.sync-line { margin-top: .6rem; gap: .5rem; align-items: center; }
+.share-intro ul { padding-left: 1.1rem; margin: .4rem 0 .9rem; }
+.share-intro li { margin: .25rem 0; }
+.stack { display: grid; gap: .35rem; }
+.stack .small { margin: 0 0 .5rem; }

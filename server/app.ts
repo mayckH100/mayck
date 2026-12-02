@@ -14,6 +14,7 @@ import { perfilRouter } from './perfil/routes.js';
 import { alertasRouter } from './alertas/routes.js';
 import { novidadesRouter } from './novidades/routes.js';
 import { versaoInfo } from './lib/versao.js';
+import { compartilhadoRouter } from './compartilhado/routes.js';
 
 /**
  * Um único Web Service: API em /api e o build do app (dist/) servido na raiz, com fallback para o index.html.
@@ -45,6 +46,8 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   // Webhook do Mercado Pago: público, antes da sessão e do CSRF.
   app.use('/api/billing/mp/webhook', billingWebhookRouter);
 
+  // 2.4.0: a sincronização do compartilhamento leva comprovantes (até ~1,5 MB cada, em base64): limite próprio maior.
+  app.use('/api/compartilhado/sync', express.json({ limit: '8mb' }));
   app.use('/api', express.json({ limit: '1mb' }), cookieParser(), loadSession, csrfProtection);
   app.use('/api/public', publicRouter);
   app.use('/api/auth', authRouter);
@@ -53,6 +56,7 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   app.use('/api/perfil', perfilRouter);
   app.use('/api/alertas', alertasRouter);
   app.use('/api/novidades', novidadesRouter);
+  app.use('/api/compartilhado', compartilhadoRouter);
   // Rotas de dados do app (reservado para versões com sincronização): exigem assinatura ativa (402 se vencida).
   app.get('/api/app/acesso', requireAuth, requireActiveSubscription, (_req, res) => { res.json({ ok: true }); });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));

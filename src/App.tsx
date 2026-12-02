@@ -16,6 +16,7 @@ import { ComingSoon, More } from './pages/More';
 import { Perfil, Avatar } from './pages/Perfil';
 import { Alertas } from './pages/Alertas';
 import { Master } from './pages/Master';
+import { Compartilhar } from './pages/Compartilhar';
 import { useSession } from './auth/session-context';
 import { APP_VERSION, unseenEntries, type ChangelogEntry } from './lib/changelog';
 import { ensureRecurringInstallments, installmentNumberLabel } from './lib/recurring';
@@ -31,7 +32,7 @@ const ICONS = {
   menu: svg('M4 6h16M4 12h16M4 18h16'),
 };
 
-type Tab = 'inicio' | 'contas' | 'rendas' | 'mais' | 'embreve' | 'perfil' | 'alertas' | 'master';
+type Tab = 'inicio' | 'contas' | 'rendas' | 'mais' | 'embreve' | 'perfil' | 'alertas' | 'master' | 'compartilhar';
 const SNOOZE_MS = 2 * 60 * 60 * 1000; // "Lembrar depois" = 2 horas
 
 export default function App() {
@@ -96,14 +97,18 @@ export default function App() {
           {offline && <span className="offline-pill" title="Usando o status salvo da assinatura">offline</span>}
           <button className="avatar-btn" onClick={() => setTab('perfil')} aria-label="Abrir perfil"><Avatar me={me} size={32} /></button>
         </div>
-        {me.subscription.status === 'TRIAL' && me.subscription.validUntil && tab !== 'perfil' && (
+        {me.subscription.status === 'TRIAL' && !me.subscription.sharedBy && me.subscription.validUntil && tab !== 'perfil' && (
           <button className="trial-bar" onClick={() => setTab('perfil')}>Teste grátis até {new Date(me.subscription.validUntil).toLocaleString('pt-BR', { day: '2-digit', month: '2-digit', hour: '2-digit', minute: '2-digit' })} · Assinar</button>
+        )}
+        {me.user.mustChangePassword && tab !== 'perfil' && (
+          <button className="trial-bar" onClick={() => setTab('perfil')}>Você entrou com a senha do convite · Criar minha senha</button>
         )}
         <main>
           {tab === 'inicio' && <Dashboard goTo={setTab} />}
           {tab === 'contas' && <Bills />}
           {tab === 'rendas' && <Incomes />}
-          {tab === 'mais' && <More onComingSoon={() => setTab('embreve')} onProfile={() => setTab('perfil')} onAlerts={() => setTab('alertas')} />}
+          {tab === 'mais' && <More onComingSoon={() => setTab('embreve')} onProfile={() => setTab('perfil')} onAlerts={() => setTab('alertas')} onShare={() => setTab('compartilhar')} />}
+          {tab === 'compartilhar' && <Compartilhar onBack={() => setTab('mais')} />}
           {tab === 'perfil' && <Perfil onBack={() => setTab('mais')} onAlerts={() => setTab('alertas')} onMaster={() => setTab('master')} />}
           {tab === 'alertas' && <Alertas onBack={() => setTab('perfil')} />}
           {tab === 'master' && me.user.isSuperAdmin && <Master onBack={() => setTab('perfil')} />}
@@ -122,7 +127,7 @@ export default function App() {
                 <span className="tab-icon">{icon}</span>
               </button>
             ) : (
-              <button key={key} className={`tab ${tab === key || (key === 'mais' && ['embreve', 'perfil', 'alertas', 'master'].includes(tab)) ? 'on' : ''}`} onClick={() => setTab(key)}>
+              <button key={key} className={`tab ${tab === key || (key === 'mais' && ['embreve', 'perfil', 'alertas', 'master', 'compartilhar'].includes(tab)) ? 'on' : ''}`} onClick={() => setTab(key)}>
                 <span className="tab-icon">{icon}</span>
                 <span className="tab-label">{label}</span>
               </button>

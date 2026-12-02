@@ -2,10 +2,22 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.3.0';
+export const APP_VERSION = '2.4.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.4.0',
+    data: '2026-12-02',
+    titulo: 'Controle a dois: convide quem divide as contas com você',
+    itens: [
+      'Em Mais → "👥 Compartilhar com parceiro/família", ligue o compartilhamento e convide quem você quiser só pelo nome.',
+      'O Kofre cria o login e a senha da pessoa na hora: é só copiar ou enviar pelo WhatsApp. Ela não precisa se cadastrar nem pagar.',
+      'Quem entra pelo convite vê as mesmas contas e rendas e também pode lançar contas e pagamentos. Tudo atualiza sozinho nos celulares.',
+      'Você pode gerar uma senha nova ou remover o acesso de alguém quando quiser. Quem foi convidado pode criar a própria senha no Perfil.',
+      'Sem compartilhamento ligado, nada muda: seus dados continuam só no seu aparelho.',
+    ],
+  },
   {
     versao: '2.3.0',
     data: '2026-12-02',

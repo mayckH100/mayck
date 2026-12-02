@@ -57,8 +57,14 @@ export function maskEmail(e: string) {
   return `${(u ?? '').slice(0, 2)}***@${d ?? ''}`;
 }
 
+/** Domínio dos e-mails internos de quem entrou por convite sem e-mail (RFC 2606: .invalid nunca existe). */
+export const PLACEHOLDER_EMAIL_DOMAIN = 'membro.kofre.invalid';
+export const isPlaceholderEmail = (e: string) => e.toLowerCase().endsWith('@' + PLACEHOLDER_EMAIL_DOMAIN);
+
 /** Envia sem lançar erro: falha de e-mail nunca derruba cadastro, recuperação ou pagamento. */
 export async function sendMail(msg: MailMessage): Promise<boolean> {
+  // 2.4.0: quem entrou por convite sem e-mail tem um endereço interno (domínio reservado .invalid): nada é enviado.
+  if (isPlaceholderEmail(msg.to)) return false;
   if (isTest()) { outbox.push(msg); return true; }
   try {
     if (brevoConfigured()) {

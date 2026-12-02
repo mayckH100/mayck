@@ -2,7 +2,9 @@ import { setCsrf } from './api';
 
 /** Resposta de /api/auth/me. */
 export interface Me {
-  user: { id: string; email: string; name: string; celular: string | null; isSuperAdmin: boolean; emailVerified: boolean; phoneVerified: boolean; renewalReminders: boolean; avatarUrl: string | null };
+  /** 2.4.0: grupo de compartilhamento (null = dados só neste aparelho). */
+  household?: { id: string; role: 'dono' | 'membro'; ownerName: string | null } | null;
+  user: { id: string; email: string; login?: string | null; mustChangePassword?: boolean; name: string; celular: string | null; isSuperAdmin: boolean; emailVerified: boolean; phoneVerified: boolean; renewalReminders: boolean; avatarUrl: string | null };
   subscription: Subscription;
   offlineGraceHours: number;
   csrfToken: string;
@@ -11,6 +13,8 @@ export interface Subscription {
   status: 'TRIAL' | 'ATIVA' | 'VENCIDA' | 'BLOQUEADA' | 'MASTER';
   active: boolean; validUntil: string | null; source: string; priceCents: number; trialDays: number;
   lastPayment: { at: string; amountCents: number | null } | null; checkedAt: string;
+  /** 2.4.0: convidado — acesso pela assinatura de quem convidou (nome). */
+  sharedBy?: string;
 }
 
 /**

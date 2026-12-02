@@ -2,6 +2,9 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.4.0**: compartilhar com parceiro/família só por convite — login e senha criados na hora, contas sincronizadas
+entre os celulares do grupo (veja “Compartilhamento” abaixo).
+
 **Versão 2.3.0**: conta recorrente mensal (ex.: aluguel) — "🔁 Repete todo mês" na Nova conta.
 
 **Versão 2.1.0**: salário pelo bruto (INSS, IRRF 2026 com a isenção até R$ 5 mil, descontos da empresa e FGTS) e conta pelo valor da parcela. Veja o [CHANGELOG](CHANGELOG.md).
@@ -67,6 +70,19 @@ uma cópia mínima das contas (descrição, valor, vencimento, status, categoria
   (registro único gravado antes do envio), entre 8h e 21h.
 
 Moeda em BRL, datas em dd/mm/aaaa (o campo de data usa esse formato em qualquer idioma do navegador), “hoje” calculado no fuso America/Sao_Paulo.
+
+## Compartilhamento (2.4.0)
+
+- Só existe se o dono ligar em **Mais → Compartilhar com parceiro/família**. Sem isso, os dados financeiros continuam
+  só no aparelho.
+- Com o compartilhamento ligado, contas, parcelas, pagamentos, rendas, recebimentos, tipos de renda e comprovantes
+  (até 1,5 MB cada, em base64) ficam na tabela `SharedRecord` do grupo para os aparelhos sincronizarem
+  (`/api/compartilhado/sync`). Última gravação vence; exclusão vira lápide. Comprovantes maiores ficam só no aparelho
+  de quem lançou.
+- O convidado recebe login (`nome.sobrenome.NNN`) e senha gerados pelo servidor, entra com eles (ou com o e-mail, se
+  informado) e usa a assinatura do dono. O dono gera nova senha ou remove o acesso a qualquer momento.
+- Limitações: conflito simultâneo no mesmo registro fica com a última gravação (relógio do aparelho); a busca usa o
+  horário do servidor com 5 s de folga; o Painel Master lista os convidados como clientes comuns.
 
 ## Tecnologias
 

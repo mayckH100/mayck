@@ -15,6 +15,7 @@ export class Client {
   get(url: string) { return this.agent.get(url); }
   post(url: string, body: object = {}) { return this.agent.post(url).set(H).set('X-CSRF-Token', this.csrf).send(body); }
   put(url: string, body: object = {}) { return this.agent.put(url).set(H).set('X-CSRF-Token', this.csrf).send(body); }
+  del(url: string) { return this.agent.delete(url).set(H).set('X-CSRF-Token', this.csrf); }
 }
 
 export const lastCode = (to: string) => {

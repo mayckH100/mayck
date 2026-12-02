@@ -1,5 +1,16 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.4.0 — 02/12/2026
+
+Convite para parceiro/família com contas compartilhadas (só por convite).
+
+- **Mais → "👥 Compartilhar com parceiro/família"** (`src/pages/Compartilhar.tsx`): o dono liga o compartilhamento (confirmação explica que os dados financeiros passam a ficar no servidor para serem compartilhados) e convida pelo nome (e-mail e celular opcionais). O servidor cria a conta do convidado na hora: **login** `nome.sobrenome.NNN` (sem acento; também entra pelo e-mail, se informado) e **senha legível de 10 caracteres** (sem 0/O/1/l/I), com bcrypt como o resto do login. A senha aparece **uma vez** num cartão com **Copiar** e **Enviar pelo WhatsApp** (wa.me com o texto do convite e o link do app). Lista de pessoas com **Gerar nova senha** (encerra as sessões dela) e **Remover acesso** (desativa a conta na hora). **Parar de compartilhar** remove todos e apaga a cópia do servidor.
+- **Acesso do convidado** segue a assinatura do dono (sem cobrança separada; `source: MEMBRO`, `sharedBy`): dono vencido → convidado vê "acesso compartilhado pausado"; checkout recusado para convidado. Master não muda. Login aceita "e-mail, celular ou login". Convidado com senha do convite vê o aviso "Criar minha senha" (Perfil); `mustChangePassword` some ao trocar ou redefinir.
+- **Servidor** (`server/compartilhado/routes.ts`, migração `0004_compartilhado`): `Household`, `HouseholdMember` (dono/membro, um grupo por pessoa), `SharedRecord` (um registro por linha do app, JSON, lápide `deleted`, `clientUpdatedAt`, `serverUpdatedAt`) e `User.login`/`User.mustChangePassword`. Rotas `GET /api/compartilhado`, `POST /ativar`, `POST /convites`, `POST /membros/:id/senha`, `DELETE /membros/:id`, `DELETE /`, `GET /sync?since=&after=` (páginas de 300) e `POST /sync` (até 500 mudanças, última gravação vence; JSON até 8 MB só nessa rota). E-mails internos de convidados sem e-mail usam o domínio reservado `membro.kofre.invalid` e nunca são enviados.
+- **App** (`src/lib/db.ts` IndexedDB v4, `src/lib/shared.ts`): `uuid`, `updatedAt` e `dirty` em tipos de renda, rendas, recebimentos, contas, parcelas, pagamentos e comprovantes (linhas antigas ganham uuid na migração; tipos padrão com uuid fixo, ex.: `builtin-salario`). Ganchos do Dexie marcam o que mudou neste aparelho; dados vindos de outro aparelho não voltam. Referências viajam como uuid e são refeitas no id local. Exclusões viram lápides. Sincroniza ao abrir, ao voltar para o app, ao reconectar, a cada 30 s e 1,5 s depois de cada mudança. Comprovantes até 1,5 MB vão em base64; maiores ficam só no aparelho de quem lançou (aviso no visualizador). Meses de conta recorrente têm uuid fixo por conta + mês (dois aparelhos não duplicam).
+- **Primeira vez num aparelho que já tem dados**: pergunta "Juntar com o compartilhado" ou "Usar só o compartilhado" (com atalho para exportar o backup antes).
+- Sem grupo, nada muda: os dados financeiros continuam só no aparelho.
+
 ## 2.3.0 — 02/12/2026
 
 - **Conta recorrente mensal** (ex.: aluguel): chave "🔁 Repete todo mês" na Nova conta. Ligada, some o nº de parcelas e os atalhos (À vista/2x/3x…), o campo vira "Valor mensal" e a data "Vencimento (dia do mês)"; o quadro do total explica que a conta entra todo mês no mesmo dia até ser desativada.

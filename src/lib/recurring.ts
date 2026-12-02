@@ -81,7 +81,8 @@ export function ensureRecurringInstallments(today = todayISO()): Promise<number>
         const its = await db.installments.where('billId').equals(b.id!).toArray();
         const drafts = missingRecurringMonths(fresh, new Set(its.map((i) => i.number)), until);
         if (!drafts.length) return 0;
-        await db.installments.bulkAdd(drafts.map((d) => ({ billId: b.id!, description: fresh.description, ...d, paid: 0 as const })));
+        // uuid fixo por conta + mês: dois aparelhos do mesmo grupo geram o MESMO mês, sem duplicar (2.4.0).
+        await db.installments.bulkAdd(drafts.map((d) => ({ billId: b.id!, description: fresh.description, ...d, paid: 0 as const, ...(fresh.uuid ? { uuid: `${fresh.uuid}:m${d.number}` } : {}) })));
         await db.bills.update(b.id!, { installmentsCount: its.length + drafts.length });
         return drafts.length;
       });

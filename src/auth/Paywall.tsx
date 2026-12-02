@@ -18,6 +18,12 @@ export function Paywall({ me, onRefresh, onLogout, notice }: { me: Me; onRefresh
       <div className="card auth-card">
         <Brand />
         <div className="paywall-icon" aria-hidden>{blocked ? '⛔' : '⏳'}</div>
+        {s.sharedBy && !blocked ? <>
+          <h2 className="center">O acesso compartilhado está pausado</h2>
+          <p className="center muted">Você usa o Kofre pela assinatura de <strong>{s.sharedBy}</strong>, que venceu. Assim que {s.sharedBy} renovar, o acesso volta na hora para vocês dois.</p>
+          <button className="btn outline block" onClick={() => onRefresh()}>Atualizar status</button>
+          <button className="link center-block" onClick={onLogout}>Sair da conta</button>
+        </> : <>
         <h2 className="center">{blocked ? 'Conta bloqueada' : s.source === 'TRIAL' ? 'Seu teste grátis terminou' : 'Sua assinatura venceu'}</h2>
         <p className="center muted">
           {blocked ? 'O acesso desta conta foi bloqueado. Fale com o suporte para regularizar.'
@@ -32,6 +38,7 @@ export function Paywall({ me, onRefresh, onLogout, notice }: { me: Me; onRefresh
           <button className="btn small block mt" onClick={() => downloadBackup()}>⬇ Exportar backup</button>
         </div>
         <button className="link center-block" onClick={onLogout}>Sair da conta</button>
+        </>}
       </div>
     </div>
   );

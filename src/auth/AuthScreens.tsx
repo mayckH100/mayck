@@ -67,7 +67,7 @@ export function Login({ go, onLogged }: { go: Go; onLogged: (me: Me) => void }) 
           <Brand />
           <p className="muted center">Suas contas e rendas sob controle, direto no celular</p>
           {error && <div className="alert err" role="alert">{error}{/inválid|tentativas/i.test(error) && <> <button type="button" className="link" onClick={() => go('esqueci')}>Redefinir minha senha</button></>}</div>}
-          <Field label="E-mail ou celular"><input autoComplete="username" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></Field>
+          <Field label="E-mail, celular ou login" hint="Recebeu um convite? Use o login enviado (ex.: maria.silva.427)"><input autoComplete="username" autoCapitalize="none" required value={identifier} onChange={(e) => setIdentifier(e.target.value)} /></Field>
           <Field label="Senha"><input type="password" autoComplete="current-password" required value={password} onChange={(e) => setPassword(e.target.value)} /></Field>
           <div className="right"><button type="button" className="link strong" onClick={() => go('esqueci')}>Esqueci minha senha</button></div>
           <button className="btn primary block" disabled={busy}>{busy ? 'Entrando…' : 'Entrar'}</button>

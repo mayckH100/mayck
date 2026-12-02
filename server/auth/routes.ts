@@ -10,7 +10,7 @@ import { config } from '../config.js';
 import { createSession, destroySession, requireAuth } from './session.js';
 import { ensureSuperAdmin } from './superadmin.js';
 import { normalizeCelular, maskCelular, onlyDigits } from '../lib/celular.js';
-import { sendMailLater, signupCodeMail, accountExistsMail, welcomeMail, resetMail, passwordChangedMail, appLink } from '../lib/mailer.js';
+import { isPlaceholderEmail, sendMailLater, signupCodeMail, accountExistsMail, welcomeMail, resetMail, passwordChangedMail, appLink } from '../lib/mailer.js';
 import { phoneChannelLabel, phoneVerificationEnabled, sendPhoneCode } from '../lib/phone.js';
 import { getSettings, startTrial, subscriptionView } from '../billing/service.js';
 import { audit } from '../lib/audit.js';
@@ -41,8 +41,11 @@ const forgotLimiter = limiter(15 * 60_000, () => config.forgotRateLimit, (req) =
 
 export async function meResponse(userId: string, csrfToken: string) {
   const user = await prisma.user.findUniqueOrThrow({ where: { id: userId } });
+  const membership = await prisma.householdMember.findUnique({ where: { userId }, select: { role: true, householdId: true, household: { select: { ownerId: true } } } });
+  const owner = membership && membership.role === 'membro' ? await prisma.user.findUnique({ where: { id: membership.household.ownerId }, select: { name: true } }) : null;
   return {
-    user: { id: user.id, email: user.email, name: user.name, celular: maskCelular(user.celular), isSuperAdmin: user.isSuperAdmin, emailVerified: !!user.emailVerifiedAt, phoneVerified: !!user.phoneVerifiedAt, renewalReminders: user.renewalReminders, avatarUrl: user.avatarUpdatedAt ? `/api/perfil/foto?v=${user.avatarUpdatedAt.getTime()}` : null },
+    household: membership ? { id: membership.householdId, role: membership.role as 'dono' | 'membro', ownerName: owner?.name ?? null } : null,
+    user: { id: user.id, email: isPlaceholderEmail(user.email) ? '' : user.email, login: user.login, mustChangePassword: user.mustChangePassword, name: user.name, celular: maskCelular(user.celular), isSuperAdmin: user.isSuperAdmin, emailVerified: !!user.emailVerifiedAt, phoneVerified: !!user.phoneVerifiedAt, renewalReminders: user.renewalReminders, avatarUrl: user.avatarUpdatedAt ? `/api/perfil/foto?v=${user.avatarUpdatedAt.getTime()}` : null },
     subscription: await subscriptionView(user.id, user.isSuperAdmin),
     offlineGraceHours: config.offlineGraceHours,
     csrfToken,
@@ -198,7 +201,7 @@ authRouter.post('/register/resend', ipLimiter, ah(async (req, res) => {
 }));
 
 // ---------- Login ----------
-export const LOGIN_FAIL_MSG = 'Credenciais inválidas. Confira o e-mail ou celular e a senha.';
+export const LOGIN_FAIL_MSG = 'Credenciais inválidas. Confira o e-mail, celular ou login e a senha.';
 const LOCK_AFTER = 5;
 const LOCK_MIN = 15;
 
@@ -206,6 +209,8 @@ export async function findUserByIdentifier(raw: string) {
   const id = raw.trim();
   if (!id) return null;
   if (id.includes('@')) return prisma.user.findUnique({ where: { email: id.toLowerCase() } });
+  // 2.4.0: login gerado no convite (letras, números, ponto), ex.: maria.silva.427
+  if (/[a-z]/i.test(id)) return /^[a-z0-9._-]{3,60}$/i.test(id) ? prisma.user.findUnique({ where: { login: id.toLowerCase() } }) : null;
   if (/[^\d+()\-.\s]/.test(id)) return null;
   const cel = normalizeCelular(id);
   return cel ? prisma.user.findUnique({ where: { celular: cel } }) : null;
@@ -280,7 +285,7 @@ authRouter.post('/reset', ipLimiter, ah(async (req, res) => {
   if (!row || row.kind !== 'RESET_PASSWORD' || row.usedAt || row.expiresAt < new Date()) throw new HttpError(400, 'Link inválido ou expirado. Peça um novo em "Esqueci minha senha".');
   const used = await prisma.authToken.updateMany({ where: { id: row.id, usedAt: null }, data: { usedAt: new Date() } });
   if (used.count !== 1) throw new HttpError(400, 'Link inválido ou expirado. Peça um novo em "Esqueci minha senha".');
-  const user = await prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await bcrypt.hash(body.password, BCRYPT_ROUNDS()), failedLogins: 0, lockedUntil: null } });
+  const user = await prisma.user.update({ where: { id: row.userId }, data: { passwordHash: await bcrypt.hash(body.password, BCRYPT_ROUNDS()), failedLogins: 0, lockedUntil: null, mustChangePassword: false } });
   await prisma.session.deleteMany({ where: { userId: user.id } });
   await prisma.authToken.deleteMany({ where: { userId: user.id, kind: 'RESET_PASSWORD', usedAt: null } });
   sendMailLater(passwordChangedMail({ to: user.email, name: user.name }));

@@ -82,9 +82,29 @@ export async function getSubscription(userId: string) {
 export interface SubscriptionView {
   status: SubStatus; active: boolean; validUntil: string | null; source: string; priceCents: number; trialDays: number;
   lastPayment: { at: string; amountCents: number | null } | null; checkedAt: string;
+  /** 2.4.0: membro de um grupo compartilhado — o acesso segue a assinatura do dono (nome de quem convidou). */
+  sharedBy?: string;
+}
+
+/**
+ * 2.4.0: quem entrou por convite (membro de um grupo) usa a assinatura do DONO do grupo, sem cobrança separada.
+ * Retorna o dono (id, nome e se é Master) ou null para quem não é membro.
+ */
+export async function sharedOwnerOf(userId: string): Promise<{ id: string; name: string; isSuperAdmin: boolean } | null> {
+  const m = await prisma.householdMember.findUnique({ where: { userId }, select: { role: true, household: { select: { ownerId: true } } } });
+  if (!m || m.role !== 'membro') return null;
+  const owner = await prisma.user.findUnique({ where: { id: m.household.ownerId }, select: { id: true, name: true, isSuperAdmin: true, disabledAt: true } });
+  return owner && !owner.disabledAt ? { id: owner.id, name: owner.name, isSuperAdmin: owner.isSuperAdmin } : null;
 }
 
 export async function subscriptionView(userId: string, isSuperAdmin: boolean, now = new Date()): Promise<SubscriptionView> {
+  if (!isSuperAdmin) {
+    const owner = await sharedOwnerOf(userId);
+    if (owner) {
+      const v = await subscriptionView(owner.id, owner.isSuperAdmin, now);
+      return { ...v, status: v.status === 'MASTER' ? 'ATIVA' : v.status, validUntil: v.status === 'MASTER' ? null : v.validUntil, source: 'MEMBRO', lastPayment: null, sharedBy: owner.name };
+    }
+  }
   const { priceCents, trialDays } = await getSettings();
   const last = await lastPayment(userId);
   if (isSuperAdmin) return { status: 'MASTER', active: true, validUntil: null, source: 'MASTER', priceCents, trialDays, lastPayment: last, checkedAt: now.toISOString() };
@@ -95,6 +115,8 @@ export async function subscriptionView(userId: string, isSuperAdmin: boolean, no
 
 export async function isActive(userId: string, isSuperAdmin = false, now = new Date()) {
   if (isSuperAdmin) return true;
+  const owner = await sharedOwnerOf(userId);
+  if (owner) return isActive(owner.id, owner.isSuperAdmin, now);
   const st = effectiveStatus(await getSubscription(userId), now);
   return st === 'TRIAL' || st === 'ATIVA';
 }
