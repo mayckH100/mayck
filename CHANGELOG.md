@@ -1,5 +1,33 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.7.0 — 03/12/2026
+
+Despesas pela foto do comprovante enviada ao WhatsApp do Kofre (leitura com IA).
+
+- **Recebimento** (`server/whatsapp/manager.ts`): fotos e PDFs (até 5 MB) de conversas individuais, baixados com
+  `downloadMediaMessage` do Baileys só quando quem mandou é cliente com permissão (2.6.0), sem SAIR, com assinatura/teste
+  ativo (ou Master). Contatos pessoais do dono continuam ignorados.
+- **Leitura** (`server/comprovantes/extrator.ts`): Google Gemini pela API REST (`GEMINI_API_KEY`, modelo em
+  `KOFRE_IA_MODEL`, padrão `gemini-2.5-flash-lite`), JSON estruturado com valor total, data, estabelecimento, descrição,
+  categoria, forma de pagamento (crédito, débito, Pix, dinheiro, boleto, outro) e confiança de cada campo. Interface
+  `Extractor` (simulada nos testes). Sem a chave: resposta educada "leitura automática ainda não está disponível" e o
+  Master → WhatsApp mostra "Leitura de comprovantes: desativada (falta chave da IA)".
+- **Fluxo** (`server/comprovantes/service.ts`): tudo confiável (≥ 0,75) → "✅ Despesa lançada: … Responda DESFAZER
+  para cancelar."; algo em dúvida → resumo com "?" e "Responda SIM para lançar, ou corrija assim: valor 85,90 / data
+  01/12 / categoria alimentação / pagamento pix" (vale 24 h). SIM, NÃO/CANCELAR, DESFAZER e correções. Duplicados por
+  sha256 da imagem e por valor+data+estabelecimento ("Esse comprovante já foi enviado em DD/MM"). Limite diário por
+  cliente (`KOFRE_COMPROVANTES_DIA`, padrão 30), uma leitura por vez, respostas pela fila com limite. Imagens não vão
+  para log; ficam no servidor só até 7 dias depois de importar/cancelar (limpeza de hora em hora).
+- **Caixa de entrada** (migração `0007_comprovantes_whatsapp`, `ComprovanteLancamento`) e rotas
+  `GET /api/comprovantes`, `GET /:id/arquivo`, `POST /:id/importado`, `POST /:id/confirmar`, `POST /:id/cancelar`
+  (`server/comprovantes/routes.ts`).
+- **App**: ao abrir e ao voltar, importa os confirmados (`src/lib/comprovantes.ts`): conta de parcela única já paga na
+  data do comprovante, comprovante anexado ao pagamento, forma de pagamento e "Origem: Comprovante via WhatsApp"
+  (IndexedDB v5: `paymentMethod`, `origin`, `merchant`, `importId`; sem importar duas vezes). Em grupo compartilhado, a
+  sincronização 2.4.0 leva a despesa aos outros celulares. Aviso "2 despesas chegaram pelo WhatsApp". No Início, cartão
+  "Aguardando confirmação" para conferir, corrigir ou cancelar. Nova categoria **Alimentação**.
+- Testes: `server/__tests__/comprovantes.test.ts`, `src/lib/__tests__/comprovantes.test.ts`.
+
 ## 2.6.0 — 03/12/2026
 
 Permissão do cliente para receber avisos no WhatsApp com um toque (opt-in iniciado pelo cliente).

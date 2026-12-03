@@ -47,3 +47,9 @@ services:
         sync: false
       - key: WHATSAPP_TEMPLATE_LANG
         value: pt_BR
+      # 2.7.0: leitura de comprovantes pelo WhatsApp (Google Gemini). Opcional: sem a chave, o Kofre responde que a
+      # leitura automática ainda não está disponível. KOFRE_IA_MODEL padrão: gemini-2.5-flash-lite.
+      - key: GEMINI_API_KEY
+        sync: false
+      - key: KOFRE_IA_MODEL
+        value: gemini-2.5-flash-lite

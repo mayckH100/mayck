@@ -415,6 +415,7 @@ interface WaView {
   pairing: { expiresAt: string; phone: string } | null; lastError: string | null; reconnecting: boolean; usable: boolean;
   settings: { useForAlerts: boolean; maxPerHour: number }; usage: { sentLastHour: number; maxPerHour: number; queued: number };
   pairingCode?: string; pairingExpiresAt?: string; optedInClients?: number;
+  comprovantes?: { enabled: boolean; model: string | null };
 }
 const WA_STATUS: Record<WaView['status'], [string, string]> = {
   NOT_CONNECTED: ['Desconectado', 'vencida'], CONNECTING: ['Conectando…', 'trial'], QR_PENDING: ['Aguardando leitura', 'trial'], CONNECTED: ['Conectado', 'ativa'],
@@ -508,6 +509,7 @@ function WhatsApp() {
           <button className="btn small" disabled={!!busy || max === v.settings.maxPerHour} onClick={() => run('cfg', () => put('/master/whatsapp/config', { maxPerHour: max }), 'Salvo')}>Salvar</button>
         </div>
         <p className="small">Clientes com permissão para receber no WhatsApp: <strong>{v.optedInClients ?? 0}</strong></p>
+        <p className="small">Leitura de comprovantes: {v.comprovantes?.enabled ? <strong>ativada ({v.comprovantes.model})</strong> : <strong>desativada (falta chave da IA)</strong>}</p>
         <p className="small muted">Na última hora: {v.usage.sentLastHour} de {v.usage.maxPerHour} mensagens{v.usage.queued ? ` · ${v.usage.queued} na fila` : ''}. Espera aleatória de 3 a 8 s entre mensagens; só recebe quem confirmou o celular e aceitou os avisos; toda mensagem termina com “Responda SAIR para não receber mais”.</p>
       </div>
     </>

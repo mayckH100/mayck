@@ -435,3 +435,42 @@ model WaOptInToken {
 
   @@index([userId])
 }
+
+/// 2.7.0 — Comprovantes pelo WhatsApp: caixa de entrada no servidor. Os dados financeiros continuam no aparelho;
+/// o app busca os itens confirmados, cria a despesa localmente (com o comprovante) e devolve o "importado".
+/// status: aguardando_confirmacao | confirmado | importado | cancelado. A imagem é apagada 7 dias após importar/cancelar.
+model ComprovanteLancamento {
+  id              String    @id @default(cuid())
+  userId          String
+  status          String    @default("aguardando_confirmacao")
+  source          String    @default("whatsapp")
+  /// Número (canônico) que enviou a foto.
+  phone           String
+  valorCents      Int?
+  /// AAAA-MM-DD
+  data            String?
+  estabelecimento String?
+  descricao       String?
+  categoria       String?
+  /// credito | debito | pix | dinheiro | boleto | outro
+  pagamento       String?
+  /// Confiança de cada campo (0 a 1) devolvida pela leitura.
+  confidenceJson  String    @default("{}")
+  /// sha256 do arquivo recebido (duplicado = mesma foto).
+  imageHash       String
+  /// valor|data|estabelecimento normalizado (duplicado = mesmo gasto em outra foto).
+  semanticKey     String?
+  imageData       Bytes?
+  imageMime       String?
+  /// Prazo para o cliente responder SIM (24 h).
+  expiresAt       DateTime?
+  confirmedAt     DateTime?
+  importedAt      DateTime?
+  cancelledAt     DateTime?
+  createdAt       DateTime  @default(now())
+  updatedAt       DateTime  @updatedAt
+
+  @@index([userId, status])
+  @@index([userId, imageHash])
+  @@index([userId, semanticKey])
+}

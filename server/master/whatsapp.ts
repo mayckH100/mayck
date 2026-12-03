@@ -6,6 +6,7 @@ import { audit } from '../lib/audit.js';
 import { maskPhone, normalizePairingPhone, NoWhatsAppError, NotConnectedError, PairingError, qrManager } from '../whatsapp/manager.js';
 import { RateLimitError } from '../whatsapp/limiter.js';
 import { isOptedOut, withFooter } from '../whatsapp/optout.js';
+import { extractionEnabled, iaModel } from '../comprovantes/extrator.js';
 
 /**
  * 2.5.0 — Painel Master → WhatsApp (só superadmin; montado dentro do masterRouter, que já exige Master):
@@ -18,7 +19,9 @@ const view = async () => {
   const i = qrManager.info();
   // 2.6.0: quantos clientes deram permissão (número confirmado + opt-in) para receber pelo WhatsApp.
   const optedInClients = await prisma.alertSettings.count({ where: { waPhone: { not: null }, waVerifiedAt: { not: null }, waOptInAt: { not: null } } });
-  return { ...i, phoneMasked: i.phone ? maskPhone(i.phone) : null, phone: i.phone ? `+${i.phone}` : null, optedInClients };
+  // 2.7.0: leitura de comprovantes (IA) ligada só com GEMINI_API_KEY.
+  const comprovantes = { enabled: extractionEnabled(), model: extractionEnabled() ? iaModel() : null };
+  return { ...i, phoneMasked: i.phone ? maskPhone(i.phone) : null, phone: i.phone ? `+${i.phone}` : null, optedInClients, comprovantes };
 };
 
 masterWhatsappRouter.get('/', ah(async (_req, res) => {

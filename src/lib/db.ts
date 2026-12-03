@@ -73,8 +73,23 @@ export interface Bill extends SyncMeta {
   recurringFrom?: string;
   /** Quando a recorrência foi desativada (AAAA-MM-DD). */
   recurringEndedAt?: string;
+  /** 2.7.0: forma de pagamento (despesas lançadas por comprovante). */
+  paymentMethod?: PaymentMethod;
+  /** 2.7.0: de onde veio a despesa (ausente = cadastrada no app). */
+  origin?: 'whatsapp';
+  /** 2.7.0: estabelecimento lido do comprovante. */
+  merchant?: string;
+  /** 2.7.0: id do item no servidor (comprovante pelo WhatsApp) — impede importar duas vezes. */
+  importId?: string;
   createdAt: number;
 }
+
+/** 2.7.0 — forma de pagamento. */
+export type PaymentMethod = 'credito' | 'debito' | 'pix' | 'dinheiro' | 'boleto' | 'outro';
+export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
+  credito: 'Cartão de crédito', debito: 'Cartão de débito', pix: 'Pix', dinheiro: 'Dinheiro', boleto: 'Boleto', outro: 'Outro',
+};
+export const ORIGIN_LABEL: Record<'whatsapp', string> = { whatsapp: 'Comprovante via WhatsApp' };
 
 export interface Installment extends SyncMeta {
   id?: number;
@@ -176,6 +191,8 @@ export class KofreDB extends Dexie {
         });
       }
     });
+    // 2.7.0: despesas vindas de comprovante pelo WhatsApp (forma de pagamento, origem, estabelecimento, importId).
+    this.version(5).stores({ bills: '++id, createdAt, recurrence, uuid, dirty, importId' });
     this.on('populate', (tx) => {
       tx.table('incomeTypes').bulkAdd(
         ['Salário', 'Renda extra', 'Benefício', 'Outro'].map((name) => ({ name, builtin: true, uuid: builtinTypeUuid(name) })),

@@ -8,6 +8,8 @@ import { waConfigured } from './lib/whatsapp.js';
 import { smtpConfigured } from './lib/mailer.js';
 import { versaoInfo } from './lib/versao.js';
 import { qrManager } from './whatsapp/manager.js';
+import { tickComprovantes } from './comprovantes/service.js';
+import { extractionEnabled, iaModel } from './comprovantes/extrator.js';
 
 assertProductionConfig();
 const app = createApp();
@@ -33,6 +35,11 @@ app.listen(config.port, async () => {
   };
   setTimeout(alertTick, 45_000);
   setInterval(alertTick, 15 * 60_000).unref();
+  // 2.7.0: comprovantes pelo WhatsApp — pendentes vencidos (24 h) e imagens antigas (7 dias) saem a cada hora.
+  console.info(`[kofre] leitura de comprovantes: ${extractionEnabled() ? `ativada (${iaModel()})` : 'desativada (falta GEMINI_API_KEY)'}`);
+  const recTick = () => tickComprovantes().catch((e) => console.error('[comprovantes]', (e as Error).message));
+  setTimeout(recTick, 60_000);
+  setInterval(recTick, 60 * 60_000).unref();
 });
 
 // 2.5.0: desligamento limpo (deploy/reinício do Render): grava as chaves pendentes do WhatsApp e libera a trava

@@ -1,6 +1,6 @@
 import { useEffect, useState } from 'react';
 import { useLiveQuery } from 'dexie-react-hooks';
-import { db, type Bill } from '../lib/db';
+import { db, ORIGIN_LABEL, PAYMENT_METHOD_LABEL, type Bill } from '../lib/db';
 import { formatBRL } from '../lib/money';
 import { InstallmentRow, usePaymentCounts } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
@@ -75,7 +75,7 @@ export function Bills() {
               <span className="bill-head-main">
                 <strong>{b.description} {rec && <span className={`pill pill-mensal ${recOn ? '' : 'off'}`}>🔁 Mensal</span>} {st === 'quitada' && <span className="pill pill-paga">Quitada</span>}</strong>
                 <span className="bill-plan">{rec ? recurringPlanLabel(b) : planLabel(its)}</span>
-                <span className="item-sub">{rec ? `${paid.length} de ${its.length} mes${its.length === 1 ? '' : 'es'} pago${paid.length === 1 ? '' : 's'}${partial ? ` · ${partial} parcial` : ''}${(() => { const n = its.filter((i) => installmentStatus(i) !== 'paga' && i.dueDate >= today).sort((a, c) => a.dueDate.localeCompare(c.dueDate))[0]; return n ? ` · próximo ${n.dueDate.split('-').reverse().join('/')}` : ''; })()}` : st === 'quitada' ? (its.length > 1 ? `${its.length}/${its.length} parcelas pagas` : 'Paga') : its.length > 1 ? `${paid.length}/${its.length} parcelas pagas${partial ? ` · ${partial} parcial` : ''}` : partial ? 'Parcial' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}</span>
+                <span className="item-sub">{rec ? `${paid.length} de ${its.length} mes${its.length === 1 ? '' : 'es'} pago${paid.length === 1 ? '' : 's'}${partial ? ` · ${partial} parcial` : ''}${(() => { const n = its.filter((i) => installmentStatus(i) !== 'paga' && i.dueDate >= today).sort((a, c) => a.dueDate.localeCompare(c.dueDate))[0]; return n ? ` · próximo ${n.dueDate.split('-').reverse().join('/')}` : ''; })()}` : st === 'quitada' ? (its.length > 1 ? `${its.length}/${its.length} parcelas pagas` : 'Paga') : its.length > 1 ? `${paid.length}/${its.length} parcelas pagas${partial ? ` · ${partial} parcial` : ''}` : partial ? 'Parcial' : 'Em aberto'}{b.bankName ? ` · ${b.bankName}` : ''}{b.category ? ` · ${b.category}` : ''}{b.paymentMethod ? ` · ${PAYMENT_METHOD_LABEL[b.paymentMethod]}` : ''}{b.origin ? ` · Origem: ${ORIGIN_LABEL[b.origin]}` : ''}</span>
               </span>
               <span className="bill-amounts">
                 <span>{formatBRL(total)}</span>

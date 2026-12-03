@@ -2,6 +2,9 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.7.0**: despesas pela foto do comprovante mandada ao WhatsApp do Kofre — leitura com IA (Gemini), confirmação
+pelo WhatsApp quando há dúvida e importação automática no app (veja “Comprovantes pelo WhatsApp”).
+
 **Versão 2.6.0**: o cliente permite os avisos no WhatsApp com um toque — o app abre a conversa com o número do Kofre
 com uma mensagem e um código prontos; ao enviar, o número fica ligado à conta (veja “Permissão pelo WhatsApp”).
 
@@ -76,6 +79,29 @@ uma cópia mínima das contas (descrição, valor, vencimento, status, categoria
   (registro único gravado antes do envio), entre 8h e 21h.
 
 Moeda em BRL, datas em dd/mm/aaaa (o campo de data usa esse formato em qualquer idioma do navegador), “hoje” calculado no fuso America/Sao_Paulo.
+
+## Comprovantes pelo WhatsApp (2.7.0)
+
+- O cliente que deu permissão (2.6.0) manda a **foto (ou PDF) do comprovante, cupom, nota ou recibo** para o número do
+  Kofre. Precisa de assinatura/teste ativo (Master sempre pode). Até 5 MB por arquivo e 30 por dia
+  (`KOFRE_COMPROVANTES_DIA`).
+- A IA (Google Gemini, `server/comprovantes/extrator.ts`) lê valor total, data, estabelecimento, categoria e forma de
+  pagamento (crédito, débito, Pix, dinheiro…) com a confiança de cada campo. Exemplo: restaurante R$ 85,90 no crédito →
+  Descrição "Restaurante", Categoria "Alimentação".
+- Tudo confiável: a despesa é lançada e o Kofre responde o resumo (“Responda DESFAZER para cancelar”). Algum campo em
+  dúvida: o Kofre mostra o resumo com “?” e pede **SIM** ou uma correção (`valor 85,90 / data 01/12 / categoria
+  alimentação / pagamento pix`); **NÃO**/CANCELAR descarta. Pendências vencem em 24 h.
+- Duplicados não entram: mesma foto (sha256) ou mesmo gasto (valor + data + estabelecimento) → “Esse comprovante já foi
+  enviado em DD/MM”.
+- Os dados financeiros continuam no aparelho: o servidor guarda só a caixa de entrada (`ComprovanteLancamento`). Ao
+  abrir o app (e ao voltar para ele), as despesas confirmadas são criadas no celular — parcela única já paga, com o
+  comprovante anexado, forma de pagamento e **Origem: Comprovante via WhatsApp** — e o servidor marca como importadas.
+  Em grupo compartilhado, elas vão para os outros celulares pela sincronização normal. No Início, “Aguardando
+  confirmação” permite conferir, corrigir ou cancelar pelo app.
+- Privacidade: imagens nunca vão para log e são apagadas do servidor 7 dias depois de importadas/canceladas.
+- Variáveis (opcionais): `GEMINI_API_KEY` (liga a leitura; sem ela o Kofre responde que a leitura automática ainda não
+  está disponível e o Master → WhatsApp mostra “desativada (falta chave da IA)”), `KOFRE_IA_MODEL` (padrão
+  `gemini-2.5-flash-lite`), `KOFRE_COMPROVANTES_DIA` (padrão 30).
 
 ## Permissão pelo WhatsApp (2.6.0)
 
@@ -234,6 +260,7 @@ server/
   billing/        Mercado Pago (Checkout Pro, webhook x-signature), regras da assinatura, lembrete de vencimento
   master/         Painel Master (dashboard, clientes, pagamentos, renovações, cupons, WhatsApp, atividade, CSV)
   whatsapp/       2.5.0: WhatsApp por QR Code (Baileys): sessão cifrada no banco, fila com limite, SAIR; 2.6.0: permissão pelo código (optin.ts)
+  comprovantes/   2.7.0: comprovantes pelo WhatsApp (leitura com IA, confirmação, caixa de entrada)
   coupons/        cupons de desconto (preço final sempre calculado no servidor)
   novidades/      avisos do Master (pop-up) e marcação de visto
   perfil/         nome, senha, foto
@@ -253,5 +280,9 @@ prisma/           schema PostgreSQL + migrações (o SQLite dos testes é gerado
 - WhatsApp por QR Code é **não oficial** (protocolo do WhatsApp Web): o WhatsApp pode bloquear números que mandam
   mensagens em massa ou recebem denúncias, e desconecta o aparelho se o celular ficar ~14 dias sem internet. Com o
   Render Free dormindo, a conexão cai junto e volta sozinha quando o serviço acorda (o envio espera até 25 s).
+- Comprovantes pelo WhatsApp (2.7.0): a leitura por IA pode errar (por isso pede confirmação quando há dúvida); a
+  despesa só aparece no app quando ele é aberto com internet; o servidor não reduz a imagem (fotos do WhatsApp já vêm
+  comprimidas) e arquivos acima de 1,5 MB viram despesa sem o comprovante anexado. DESFAZER depois que a despesa já
+  entrou no app não apaga do celular (é preciso excluir no app).
 - Os dados financeiros vivem no navegador do aparelho: limpar dados do Chrome apaga tudo. Faça backup.
 - Sem e-mail configurado em produção, cadastro e “Esqueci minha senha” não funcionam (o código não chega).

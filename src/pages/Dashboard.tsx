@@ -15,6 +15,7 @@ import { InstallmentRow, usePaymentCounts } from '../components/InstallmentRow';
 import { useActions } from '../components/actions';
 import { Empty } from '../components/ui';
 import { LimitCard } from '../components/LimitCard';
+import { ComprovantesPendentes } from '../components/Comprovantes';
 import { InstallButton } from '../components/InstallButton';
 
 const compact = (cents: number) =>
@@ -68,6 +69,8 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
       </header>
 
       <LimitCard />
+
+      <ComprovantesPendentes />
 
       {empty && (
         <div className="card onboarding">

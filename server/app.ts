@@ -18,16 +18,21 @@ import { compartilhadoRouter } from './compartilhado/routes.js';
 import { qrManager } from './whatsapp/manager.js';
 import { handleOptOutMessage } from './whatsapp/optout.js';
 import { handleOptInMessage } from './whatsapp/optin.js';
+import { handleReceiptMedia, handleReceiptReply } from './comprovantes/service.js';
+import { comprovantesRouter } from './comprovantes/routes.js';
 
 /**
  * Um único Web Service: API em /api e o build do app (dist/) servido na raiz, com fallback para o index.html.
  */
 export function createApp(opts: { staticDir?: string | null } = {}) {
   const app = express();
-  // Mensagens recebidas no WhatsApp por QR: 2.6.0 código da permissão (antes de tudo), 2.5.0 "SAIR" de clientes.
+  // Mensagens recebidas no WhatsApp por QR: 2.6.0 código da permissão (antes de tudo), 2.5.0 "SAIR" de clientes,
+  // 2.7.0 fotos de comprovantes e as respostas SIM/NÃO/DESFAZER/correções.
   qrManager.setInboundHandler(async (m) => {
+    if (m.media) { await handleReceiptMedia(m); return; }
     if (await handleOptInMessage(m)) return;
-    await handleOptOutMessage(m);
+    if (await handleOptOutMessage(m)) return;
+    await handleReceiptReply(m);
   });
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
@@ -65,6 +70,7 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   app.use('/api/alertas', alertasRouter);
   app.use('/api/novidades', novidadesRouter);
   app.use('/api/compartilhado', compartilhadoRouter);
+  app.use('/api/comprovantes', comprovantesRouter);
   // Rotas de dados do app (reservado para versões com sincronização): exigem assinatura ativa (402 se vencida).
   app.get('/api/app/acesso', requireAuth, requireActiveSubscription, (_req, res) => { res.json({ ok: true }); });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));

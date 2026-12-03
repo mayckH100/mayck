@@ -7,6 +7,7 @@ import { Brand, Forgot, Login, Reset, Signup, type PublicRoute } from './AuthScr
 import { Paywall } from './Paywall';
 import { NovidadesPopup } from '../components/NovidadesPopup';
 import { WhatsAppInvite } from '../components/WhatsAppInvite';
+import { ComprovantesGate } from '../components/Comprovantes';
 import { SessionContext } from './session-context';
 import { SharedSyncGate } from '../components/SharedSyncGate';
 import { stopSharedSync } from '../lib/shared';
@@ -143,6 +144,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
     <SessionContext.Provider value={{ me, offline, refresh: load, setMe: (m) => accept(m), logout }}>
       <NovidadesPopup enabled={!offline} />
       <WhatsAppInvite enabled={!offline} />
+      <ComprovantesGate enabled={!offline} />
       <SharedSyncGate me={me} offline={offline} onGone={() => void load()} />
       {notice && <div className="notice-bar" role="status" onClick={() => setNotice('')}>{notice} <span aria-hidden>✕</span></div>}
       {children}

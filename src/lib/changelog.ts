@@ -2,10 +2,21 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.6.0';
+export const APP_VERSION = '2.7.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.7.0',
+    data: '2026-12-03',
+    titulo: 'Despesas pela foto do comprovante no WhatsApp',
+    itens: [
+      'Mande a foto do comprovante, cupom, nota ou recibo para o WhatsApp do Kofre: a despesa é lançada sozinha, já paga, com valor, data, categoria e forma de pagamento.',
+      'Se algum dado ficar em dúvida, o Kofre pergunta antes: responda SIM ou corrija (ex.: valor 85,90 / pagamento pix). Errou? Responda DESFAZER.',
+      'As despesas aparecem no app ao abrir, com o comprovante anexado e a origem "Comprovante via WhatsApp". Comprovante repetido não entra duas vezes.',
+      'No Início, "Aguardando confirmação" mostra o que falta conferir. Nova categoria: Alimentação.',
+    ],
+  },
   {
     versao: '2.6.0',
     data: '2026-12-03',

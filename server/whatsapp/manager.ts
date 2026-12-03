@@ -1,5 +1,5 @@
 import makeWASocket, {
-  Browsers, DisconnectReason, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup, isJidNewsletter, makeCacheableSignalKeyStore,
+  Browsers, DisconnectReason, downloadMediaMessage, normalizeMessageContent, fetchLatestBaileysVersion, isJidBroadcast, isJidGroup, isJidNewsletter, makeCacheableSignalKeyStore,
   type AnyMessageContent, type AuthenticationState, type ConnectionState, type WAMessage, type WAVersion,
 } from '@whiskeysockets/baileys';
 import QRCode from 'qrcode';
@@ -150,7 +150,20 @@ export class NoWhatsAppError extends Error {
 
 /** Tamanho máximo de texto recebido que é lido (o resto é conversa pessoal do dono e é ignorado). */
 export const MAX_INBOUND_TEXT = 120;
-export interface InboundText { phone: string; text: string }
+/** 2.7.0: foto (ou PDF) recebida — comprovante. O arquivo só é baixado se quem mandou puder lançar. */
+export interface InboundMedia { kind: 'image' | 'document'; mime: string; size: number; download: () => Promise<Buffer> }
+export interface InboundText { phone: string; text: string; media?: InboundMedia }
+/** Tamanho máximo do arquivo recebido (comprovante). */
+export const MAX_INBOUND_MEDIA_BYTES = 5 * 1024 * 1024;
+type MediaDownloader = (m: WAMessage, sock: QrSocket) => Promise<Buffer>;
+const defaultDownloader: MediaDownloader = async (m, sock) => {
+  const r = await downloadMediaMessage(m, 'buffer', {}, {
+    logger: silentLogger,
+    reuploadRequest: (sock as unknown as { updateMediaMessage: (x: WAMessage) => Promise<WAMessage> }).updateMediaMessage,
+  });
+  return r as Buffer;
+};
+let mediaDownloader: MediaDownloader = defaultDownloader;
 type InboundHandler = (m: InboundText) => Promise<void>;
 
 /** Mensagens enviadas recentemente (o celular do destinatário pode pedir reenvio: sem isto fica "Aguardando mensagem"). */
@@ -360,16 +373,25 @@ class QrManager {
     if (!key || key.fromMe || !this.onInbound) return;
     const jid = key.remoteJid ?? '';
     if (!jid || isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)) return;
-    const text = m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? '';
-    // "SAIR" e a mensagem da permissão (2.6.0) são curtos: mensagens longas nem são olhadas.
-    if (!text || text.length > MAX_INBOUND_TEXT) return;
+    const msg = normalizeMessageContent(m.message) ?? m.message ?? {};
+    const img = msg.imageMessage;
+    const doc = msg.documentMessage ?? msg.documentWithCaptionMessage?.message?.documentMessage;
+    let media: InboundMedia | undefined;
+    // 2.7.0: foto ou PDF (comprovante). Figurinhas, áudio, vídeo e outros arquivos são ignorados.
+    if (img) media = { kind: 'image', mime: img.mimetype || 'image/jpeg', size: Number(img.fileLength ?? 0) || 0, download: () => mediaDownloader(m, sock) };
+    else if (doc && (doc.mimetype === 'application/pdf' || doc.mimetype?.startsWith('image/'))) {
+      media = { kind: 'document', mime: doc.mimetype, size: Number(doc.fileLength ?? 0) || 0, download: () => mediaDownloader(m, sock) };
+    }
+    const text = (msg.conversation ?? msg.extendedTextMessage?.text ?? (media ? img?.caption ?? doc?.caption : '') ?? '') || '';
+    // "SAIR", a permissão (2.6.0) e as respostas dos comprovantes (2.7.0) são curtos: mensagens longas nem são olhadas.
+    if (!media && (!text || text.length > MAX_INBOUND_TEXT)) return;
     let phone = jidToNumber(jid) ?? jidToNumber(key.remoteJidAlt);
     if (!phone && jid.endsWith('@lid')) {
       const pn = await sock.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null);
       phone = jidToNumber(pn ?? null);
     }
     if (!phone) return;
-    await this.onInbound({ phone, text });
+    await this.onInbound({ phone, text: media ? text.slice(0, MAX_INBOUND_TEXT) : text, ...(media ? { media } : {}) });
   }
 
   private async onConnectionUpdate(gen: number, u: Partial<ConnectionState>) {
@@ -571,6 +593,7 @@ class QrManager {
 
   // ---------- Somente testes ----------
   setSocketFactoryForTests(f: SocketFactory | null) { socketFactory = f ?? defaultFactory; }
+  setMediaDownloaderForTests(f: MediaDownloader | null) { mediaDownloader = f ?? defaultDownloader; }
   attachForTests(sock: QrSocket | null, phone = '5511900000000') {
     this.clearTimers();
     this.sock = sock;
