@@ -6,6 +6,7 @@ import { saveAlerts, setSyncEnabled, syncNow, watchLocalChanges, type AlertsView
 import { Brand, Forgot, Login, Reset, Signup, type PublicRoute } from './AuthScreens';
 import { Paywall } from './Paywall';
 import { NovidadesPopup } from '../components/NovidadesPopup';
+import { WhatsAppInvite } from '../components/WhatsAppInvite';
 import { SessionContext } from './session-context';
 import { SharedSyncGate } from '../components/SharedSyncGate';
 import { stopSharedSync } from '../lib/shared';
@@ -141,6 +142,7 @@ export function AuthGate({ children }: { children: ReactNode }) {
   return (
     <SessionContext.Provider value={{ me, offline, refresh: load, setMe: (m) => accept(m), logout }}>
       <NovidadesPopup enabled={!offline} />
+      <WhatsAppInvite enabled={!offline} />
       <SharedSyncGate me={me} offline={offline} onGone={() => void load()} />
       {notice && <div className="notice-bar" role="status" onClick={() => setNotice('')}>{notice} <span aria-hidden>✕</span></div>}
       {children}

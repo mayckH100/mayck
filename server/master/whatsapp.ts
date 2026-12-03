@@ -1,5 +1,6 @@
 import { Router } from 'express';
 import { z } from 'zod';
+import { prisma } from '../db.js';
 import { ah, badRequest, HttpError } from '../lib/http.js';
 import { audit } from '../lib/audit.js';
 import { maskPhone, normalizePairingPhone, NoWhatsAppError, NotConnectedError, PairingError, qrManager } from '../whatsapp/manager.js';
@@ -13,21 +14,23 @@ import { isOptedOut, withFooter } from '../whatsapp/optout.js';
  */
 export const masterWhatsappRouter = Router();
 
-const view = () => {
+const view = async () => {
   const i = qrManager.info();
-  return { ...i, phoneMasked: i.phone ? maskPhone(i.phone) : null, phone: i.phone ? `+${i.phone}` : null };
+  // 2.6.0: quantos clientes deram permissão (número confirmado + opt-in) para receber pelo WhatsApp.
+  const optedInClients = await prisma.alertSettings.count({ where: { waPhone: { not: null }, waVerifiedAt: { not: null }, waOptInAt: { not: null } } });
+  return { ...i, phoneMasked: i.phone ? maskPhone(i.phone) : null, phone: i.phone ? `+${i.phone}` : null, optedInClients };
 };
 
 masterWhatsappRouter.get('/', ah(async (_req, res) => {
   res.setHeader('Cache-Control', 'no-store');
-  res.json(view());
+  res.json(await view());
 }));
 
 masterWhatsappRouter.post('/conectar-qr', ah(async (req, res) => {
   if (qrManager.isConnected()) throw new HttpError(409, 'O WhatsApp já está conectado. Desconecte antes de conectar outro número.');
   await qrManager.start();
   await audit('master.whatsapp.connect', { req, meta: { via: 'qr' } });
-  res.json(view());
+  res.json(await view());
 }));
 
 masterWhatsappRouter.post('/conectar-codigo', ah(async (req, res) => {
@@ -37,7 +40,7 @@ masterWhatsappRouter.post('/conectar-codigo', ah(async (req, res) => {
   try {
     const r = await qrManager.requestPairingCode(n.digits);
     await audit('master.whatsapp.connect', { req, meta: { via: 'codigo', phone: r.phone } }); // nunca o código
-    res.json({ ...view(), pairingCode: r.code, pairingExpiresAt: r.expiresAt });
+    res.json({ ...(await view()), pairingCode: r.code, pairingExpiresAt: r.expiresAt });
   } catch (e) {
     if (e instanceof PairingError) throw new HttpError(e.status, e.message);
     throw e;
@@ -48,7 +51,7 @@ masterWhatsappRouter.post('/desconectar', ah(async (req, res) => {
   const had = qrManager.info().phone;
   await qrManager.stop({ logout: true });
   await audit('master.whatsapp.disconnect', { req, meta: { phone: had ? maskPhone(had) : null } });
-  res.json(view());
+  res.json(await view());
 }));
 
 masterWhatsappRouter.post('/teste', ah(async (req, res) => {
@@ -61,7 +64,7 @@ masterWhatsappRouter.post('/teste', ah(async (req, res) => {
   try {
     const r = await qrManager.sendText(n.digits, text, 'alta');
     await audit('master.whatsapp.test', { req, meta: { phone: maskPhone(n.digits) } });
-    res.json({ ok: true, waMessageId: r.waMessageId, ...view() });
+    res.json({ ok: true, waMessageId: r.waMessageId, ...(await view()) });
   } catch (e) {
     if (e instanceof NoWhatsAppError) throw badRequest('Este número não tem WhatsApp.');
     if (e instanceof RateLimitError) throw new HttpError(429, e.message);
@@ -78,5 +81,5 @@ masterWhatsappRouter.put('/config', ah(async (req, res) => {
   const before = { ...qrManager.settings };
   const after = await qrManager.updateSettings(body);
   await audit('master.whatsapp.config', { req, meta: { before, after } });
-  res.json(view());
+  res.json(await view());
 }));

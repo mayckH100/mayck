@@ -10,7 +10,8 @@ import { safeEqual, sha256 } from '../lib/crypto.js';
 import { sendWhatsAppCode } from '../lib/phone.js';
 import { waConfigured } from '../lib/whatsapp.js';
 import { qrManager } from '../whatsapp/manager.js';
-import { clearOptOut } from '../whatsapp/optout.js';
+import { clearOptOut, isOptedOut } from '../whatsapp/optout.js';
+import { createOptInToken, optInLink } from '../whatsapp/optin.js';
 import { isProd } from '../config.js';
 import { parseLimits, processUser } from './service.js';
 
@@ -49,6 +50,8 @@ async function view(userId: string) {
       phone: maskCelular(s.waPhone), connected: !!(s.waPhone && s.waVerifiedAt && s.waOptInAt), optInAt: s.waOptInAt?.toISOString() ?? null,
       pendingPhone: s.waCodeExpiresAt && s.waCodeExpiresAt > new Date() ? maskCelular(s.waPendingPhone) : null,
       signupPhone: user.phoneVerifiedAt ? maskCelular(user.celular) : null,
+      /** 2.6.0: dá para permitir mandando uma mensagem para o número do Kofre (WhatsApp por QR conectado). */
+      permitAvailable: qrManager.usable() && !!qrManager.phone,
     },
     recent: logs.map((l) => ({ type: l.type, at: l.createdAt.toISOString(), status: l.status, channels: l.channels })),
   };
@@ -189,4 +192,37 @@ alertasRouter.delete('/whatsapp', ah(async (req, res) => {
   await settingsOf(req.auth!.userId);
   await prisma.alertSettings.update({ where: { userId: req.auth!.userId }, data: { waPhone: null, waVerifiedAt: null, waOptInAt: null, channelWhatsapp: false, waPendingPhone: null, waCodeHash: null, waCodeExpiresAt: null } });
   res.json(await view(req.auth!.userId));
+}));
+
+// ---------- 2.6.0: permissão pelo WhatsApp (o cliente manda a mensagem com o código) ----------
+const PROMPT_SNOOZE_MS = 7 * 86400_000;
+const isConnected = (s: { waPhone: string | null; waVerifiedAt: Date | null; waOptInAt: Date | null }) => !!(s.waPhone && s.waVerifiedAt && s.waOptInAt);
+
+/** Gera o código e o link wa.me com a mensagem pronta. 409 se o WhatsApp do Kofre não estiver disponível. */
+alertasRouter.post('/whatsapp/permitir', ah(async (req, res) => {
+  if (!qrManager.usable() || !qrManager.phone) throw new HttpError(409, 'O WhatsApp do Kofre não está disponível agora. Tente mais tarde ou use os avisos por e-mail.', { code: 'WA_INDISPONIVEL' });
+  const userId = req.auth!.userId;
+  await settingsOf(userId);
+  const t = await createOptInToken(userId);
+  res.json({ code: t.code, link: optInLink(qrManager.phone, t.code), expiresAt: t.expiresAt.toISOString() });
+}));
+
+/** Convite do pop-up: aparece para quem ainda não permitiu, não respondeu SAIR e não tocou "Agora não" nos últimos 7 dias. */
+alertasRouter.get('/whatsapp/convite', ah(async (req, res) => {
+  res.setHeader('Cache-Control', 'no-store');
+  const userId = req.auth!.userId;
+  const s = await settingsOf(userId);
+  let eligible = qrManager.usable() && !!qrManager.phone && !isConnected(s)
+    && !(s.waPromptDismissedAt && Date.now() - s.waPromptDismissedAt.getTime() < PROMPT_SNOOZE_MS);
+  if (eligible) {
+    const user = await prisma.user.findUnique({ where: { id: userId }, select: { celular: true } });
+    for (const p of [s.waPhone, user?.celular]) if (p && (await isOptedOut(p))) eligible = false; // respondeu SAIR: não insiste
+  }
+  res.json({ eligible });
+}));
+
+alertasRouter.post('/whatsapp/convite/dispensar', ah(async (req, res) => {
+  await settingsOf(req.auth!.userId);
+  await prisma.alertSettings.update({ where: { userId: req.auth!.userId }, data: { waPromptDismissedAt: new Date() } });
+  res.json({ ok: true });
 }));

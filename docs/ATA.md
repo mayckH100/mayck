@@ -1,0 +1,122 @@
+# ATA — Minha Caixa Kofre (MCK Kofre)
+
+Registro oficial do projeto, desde o primeiro dia. Serve para qualquer pessoa ou outro Hark retomar o trabalho sem perder contexto. Mantenha esta ata atualizada a cada versão (seção 9) e a cada decisão do dono (seção 4), ao final de cada tarefa e quando os créditos diários do Hark estiverem perto de acabar. Cópias: `docs/ATA.md` na branch `kofre` e `docs/ATA_KOFRE.md` na branch `master` (junto da ATA do MCKBOT) — atualizar as duas.
+
+Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, cartões, endereço residencial ou dados de clientes aqui.
+
+Última atualização: 2026-12-03 (America/Sao_Paulo).
+
+---
+
+## 1. Identificação
+
+- **Produto:** Minha Caixa Kofre (sigla MCK, também chamado "MCK Kofre").
+- **Dono / Master:** Mayck Alessandro Silva Hilario — login Master `maycksilvacf@…`.
+- **O que é:** app de finanças pessoais (PWA instalável) para cada pessoa controlar o que tem a pagar e a receber.
+- **Marca separada.** Não confundir com:
+  - MCK DESENVOLVIMENTO DE SISTEMAS LTDA (a empresa do Mayck);
+  - MCKBOT (SaaS de atendimento no WhatsApp com IA);
+  - Grupo MCK Automação / ERP.
+- **Produção:** https://minha-caixa-kofre.onrender.com
+- **Código:** repositório GitHub `mayckH100/mayck`, branch **`kofre`**. Clone de trabalho: `/workspace/work/minha-caixa-kofre`.
+- **Push:** `git push https://github.com/mayckH100/mayck.git HEAD:kofre`.
+
+## 2. Infraestrutura
+
+| Item | Valor |
+|---|---|
+| Hospedagem | Render Free, serviço `minha-caixa-kofre` (conta Google mayckalessandro.cf…@gmail.com) |
+| Deploy | Manual: Manual Deploy > "Deploy a specific commit" (o auto-deploy por push não dispara). Live em ~1–2 min. Migrações Prisma rodam sozinhas no start (`migrate deploy`). |
+| Banco | Supabase do MCKBOT, schema separado `kofre` (env `DATABASE_SCHEMA=kofre`). Escolha do Mayck após o captcha do Supabase falhar em 2026-11-30. |
+| Conferir deploy | `GET /healthz` e `GET /api/versao` (versão + commit) |
+| Monitor | UptimeRobot "Minha Caixa Kofre" em `/healthz`, a cada 5 min (criado em 2026-12-01) |
+| Cobrança | Mercado Pago do MCKBOT (mesma conta), R$ 15/mês, teste grátis de 2 dias |
+| WhatsApp | Baileys (QR/código de pareamento) pareado no Painel Master. Número: chip pré-pago novo só do Kofre (Mayck vai comprar). |
+| IA (leitura de comprovantes) | Google Gemini, nível gratuito, env `GEMINI_API_KEY` já salva no Render (2026-12-03). Chave "Minha Caixa Kofre" no "Default Gemini Project" da conta mayckalessandro.cf…@gmail.com — mesmo projeto da chave "MCK IA" do MCKBOT, então a cota grátis é dividida. O Google recusou criar um projeto separado. |
+
+**Atenção Render Free:** 750 h/mês por workspace. MCKBOT e Kofre sempre acordados no mesmo workspace esgotam as horas por volta do dia 15 do mês e os dois param até o mês seguinte. Proposta em aberto: separar o Kofre num workspace grátis próprio. Render Free também tem 512 MB de RAM; o Baileys usa ~68 MB carregado e ~154 MB com o socket aberto.
+
+## 3. Arquitetura
+
+- **Front:** Vite + React + TypeScript, PWA com service worker offline.
+- **Dados financeiros ficam NO APARELHO** (IndexedDB via Dexie). Versões do banco local: v2 (payments), v3 (recorrência), v4 (uuid/updatedAt/dirty para sincronizar).
+- **Exceção:** quando o dono liga o compartilhamento (2.4.0), as contas do grupo ficam no servidor (tabela `SharedRecord`, sincronização "a última gravação vence", com lápides).
+- **Servidor:** Node + Express + Prisma (Postgres em produção, SQLite nos testes; `prisma/sqlite/schema.prisma` é gerado por `scripts/sqlite-schema.mjs`).
+- **Servidor guarda:** usuários, login, assinatura, painel Master, alertas, sessão do WhatsApp (cifrada AES-256-GCM, chave HKDF do `SESSION_SECRET`), grupos compartilhados.
+- **Migrações:** 0001 init · 0002 … · 0003_master · 0004 compartilhamento · 0005_whatsapp_qr · 0006 opt-in WhatsApp (2.6.0) · 0007 comprovantes (2.7.0).
+- **Pastas-chave:** `server/whatsapp/*` (manager, optout), `server/alertas/*`, `server/master/*`, `src/pages/*` (Alertas, Master…), `src/lib/changelog.ts`, `src/lib/folha/tabelas.ts`.
+- **Onde fica a versão (atualizar tudo junto):** `package.json`, `src/lib/changelog.ts` (APP_VERSION + entrada), `CHANGELOG.md`, `server/lib/versao.ts`, `server/__tests__/auth.test.ts`, `src/lib/__tests__/changelog.test.ts`, `README.md`.
+
+## 4. Decisões do dono (com data)
+
+- **2026-11-29** — Criar um app de finanças pessoais separado do MCKBOT e do ERP. Nome escolhido: **Minha Caixa Kofre** (iniciais MCK).
+- **2026-11-29** — Recursos pedidos: gráfico a receber/a pagar, fontes de renda (salário, renda extra, benefício), parcelamento automático, comprovante obrigatório ao dar baixa, pop-up de boleto pendente no centro da tela.
+- **2026-11-29** — Publicar de graça. Assinatura **R$ 15/mês**, **teste grátis de 2 dias**, cobrança pelo **Mercado Pago do MCKBOT**. Login, confirmação de e-mail/telefone, pagamento e vencimento iguais ao MCKBOT. Mayck é o **Master**.
+- **2026-11-30** — Banco: usar o Supabase do MCKBOT com schema `kofre`.
+- **2026-11-30** — Painel Master no modelo do MCKBOT, para acompanhar todos os clientes.
+- **2026-11-30** — Folha: salário líquido a partir do bruto (INSS, IRRF), FGTS 8% só informativo, descontos configuráveis (VT 6% limitado ao benefício, combustível, VR/VA, saúde, odonto, pensão, consignado, sindical, outros) em R$ ou %.
+- **2026-12-01** — Formato padrão de conta: **valor da parcela × nº de parcelas**, total calculado.
+- **2026-12-01** — Conta recorrente mensal (ex.: aluguel) com ativar/desativar; convite para parceiro/família com login e senha gerados.
+- **2026-12-01** — Buscar boletos automaticamente pelo CPF/CNPJ: **fora por enquanto** (exige DDA/Open Finance/Serasa pagos). Não contratar sem OK.
+- **2026-12-02** — WhatsApp para alertas por QR/código (Baileys, não oficial, grátis, risco de bloqueio aceito). **Não usar o número particular.** Mayck vai comprar um **chip pré-pago só para o Kofre**. Ativar no WhatsApp comum (o Business falhou no pareamento).
+- **2026-12-02** — Os clientes devem **dar permissão** para receber mensagens (o cliente inicia a conversa), para proteger o número contra bloqueio.
+- **2026-12-03** — Lançar despesas mandando **foto do comprovante pelo WhatsApp**: IA/OCR lê valor, data, estabelecimento, categoria e forma de pagamento; pede confirmação quando houver dúvida; bloqueia duplicados. Aprovada a criação de chave **gratuita** do Google Gemini só para o Kofre.
+
+## 5. Regras permanentes
+
+- Publicar versões do Kofre está autorizado pelo Mayck.
+- **Nada pago** sem OK dele (planos, upgrade, chip, Ads, faturamento do Google AI Studio). Se aparecer cobrança, parar e perguntar.
+- **Captcha/verificação de robô:** parar e perguntar a ele antes de resolver.
+- Nunca ler, imprimir ou reportar valores de envs. Não mexer em `MASTER_KEY`, credenciais do Mercado Pago nem SMTP Brevo (são do MCKBOT).
+- Não guardar dados de clientes no cofre do Hark.
+- Mayck prefere respostas curtas, em português do Brasil, com datas absolutas.
+- Atualizar todo ano as tabelas de INSS/IRRF em `src/lib/folha/tabelas.ts`.
+
+## 6. WhatsApp — como funciona
+
+- Master entra com `maycksilvacf@…` > Mais > Perfil > **🛡️ Painel Master** > aba **WhatsApp**: Conectar por QR Code ou por código, Desconectar, mensagem de teste, chave "Usar WhatsApp para alertas e verificação", máximo por hora.
+- Anti-bloqueio: fila única, 3–8 s aleatórios entre mensagens, 60/h por padrão, prioridade para códigos, rodapé "Responda SAIR", SAIR/PARAR/STOP desliga o cliente, silêncio 21h–8h.
+- Alertas só vão para quem confirmou o número e aceitou (opt-in).
+- 2.6.0: pop-up "Receber avisos no WhatsApp?" > o cliente toca em Permitir > abre o WhatsApp com o número do Kofre e um código > o cliente envia > o servidor vincula o número e responde confirmando.
+- Limitações: Render Free dorme e derruba a conexão até acordar; trocar `SESSION_SECRET` invalida a sessão (precisa parear de novo); comprovantes acima de 1,5 MB ficam só no aparelho.
+
+## 7. Comprovantes pelo WhatsApp (2.7.0, em construção)
+
+Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, categoria e pagamento com nível de confiança > se tudo estiver seguro, lança e responde o resumo (DESFAZER cancela); se houver dúvida, pede SIM ou correção > duplicado (mesma imagem ou mesmo valor+data+estabelecimento) é recusado > como os dados ficam no aparelho, o servidor guarda numa caixa de entrada (`ComprovanteLancamento`) e o app importa ao abrir, com origem "Comprovante via WhatsApp".
+
+## 8. Pendências
+
+1. Mayck comprar o chip e parear no Master (WhatsApp comum).
+2. Publicar 2.6.0 e 2.7.0 após os testes.
+3. Separar o Kofre do MCKBOT no Render antes do dia ~15 (horas do plano grátis).
+4. Mayck testar as versões 2.2.4 a 2.5.0 e mandar prints.
+5. Play Store (oferecido, não feito).
+6. Boletos automáticos por CPF/CNPJ: só com OK e orçamento.
+
+## 9. Histórico de versões
+
+| Versão | Data | Commit | O que mudou | Status |
+|---|---|---|---|---|
+| 1.0 | 2026-11-29 | b540b57 | App inicial: dados locais, parcelamento, comprovante obrigatório, leitor de boleto (linha/câmera/PDF), pop-up de pendências, backup JSON | local |
+| 2.0 | 2026-11-29/30 | bc8d8f3 | Servidor: login com código por e-mail e celular, assinatura Mercado Pago, alertas, Master, /healthz e /api/versao | no ar 2026-11-30 |
+| 2.1.0 | 2026-11-30 | 110dc0e | Painel Master estilo MCKBOT, conta pelo valor da parcela, salário pelo bruto (INSS/IRRF 2026, descontos) | no ar |
+| 2.1.1 | 2026-12-01 | d48dade | Tela Mais em lista; editar/excluir rendas, tipos e contas | no ar |
+| 2.2.0 | 2026-12-01 | a965d4e | Pagar, Pago parcial e Comprovantes por parcela; baixa automática | no ar |
+| 2.2.1 | 2026-12-01 | 8f36d43 | Nº de parcelas digitável, limite 600 | no ar |
+| 2.2.2 | 2026-12-01 | 3e725bd | Lentidão em contas grandes corrigida; 24 parcelas por vez | no ar |
+| 2.2.3 | 2026-12-01 | 4e3172d | Botão "Instalar o app" | no ar |
+| 2.2.4 | 2026-12-01 | 42565a9 | Ver comprovante e Voltar para em aberto | no ar |
+| 2.3.0 | 2026-12-02 | 59bac25 | Conta recorrente mensal | no ar |
+| 2.4.0 | 2026-12-02 | cbb55d1 | Convite parceiro/família, contas compartilhadas | no ar |
+| 2.5.0 | 2026-12-02 | 1dbbbe9 | WhatsApp por QR/código no Master (Baileys) | **produção atual** |
+| 2.6.0 | 2026-12-03 | — | Permissão do cliente para avisos no WhatsApp (pop-up + código) | em construção |
+| 2.7.0 | 2026-12-03 | — | Despesas por foto de comprovante no WhatsApp (Gemini) | em construção |
+
+## 10. Como retomar (checklist para outro Hark)
+
+1. `cd /workspace/work/minha-caixa-kofre && git fetch && git status` (branch `kofre`).
+2. Ler esta ata, o `README.md` e o `CHANGELOG.md`.
+3. `npm test`, `npm run typecheck`, `npm run build` antes de qualquer commit.
+4. Subir a versão em todos os arquivos da seção 3.
+5. Push para `kofre`, deploy manual do commit no Render, conferir `/api/versao`.
+6. Acrescentar a linha na seção 9 e qualquer decisão nova na seção 4.

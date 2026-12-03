@@ -7,6 +7,7 @@ import { fmtDateTime } from '../lib/session';
 import { maskCelular } from '../auth/AuthScreens';
 import { Field, MoneyInput, toast } from '../components/ui';
 import { useSession } from '../auth/session-context';
+import { openWhatsAppPermission } from '../components/WhatsAppInvite';
 
 const TYPE_LABEL: Record<string, string> = { VENCE_EM_BREVE: 'Conta vencendo', VENCE_HOJE: 'Vence hoje', BOLETO_NOVO: 'Boleto novo', LIMITE_80: 'Limite em 80%', LIMITE_100: 'Limite ultrapassado' };
 
@@ -29,6 +30,16 @@ export function Alertas({ onBack }: { onBack: () => void }) {
     setCatLimits(Object.fromEntries(CATEGORIES.map((c) => [c, nv.limits.byCategory[c] ?? null])));
   };
   useEffect(() => { get<AlertsView>('/alertas').then(apply).catch((e) => setError(e.message)); }, []);
+  // 2.6.0: voltou do WhatsApp (depois de enviar a mensagem da permissão)? Atualiza a tela.
+  const [waiting, setWaiting] = useState(false);
+  useEffect(() => {
+    const onVis = () => {
+      if (document.visibilityState !== 'visible' || !navigator.onLine) return;
+      get<AlertsView>('/alertas').then((nv) => { apply(nv); if (nv.whatsapp.connected) setWaiting(false); }).catch(() => undefined);
+    };
+    document.addEventListener('visibilitychange', onVis);
+    return () => document.removeEventListener('visibilitychange', onVis);
+  }, []);
 
   const run = async (key: string, fn: () => Promise<void>) => {
     setBusy(key); setError('');
@@ -76,7 +87,15 @@ export function Alertas({ onBack }: { onBack: () => void }) {
           <button className="btn small danger" disabled={dis} onClick={() => run('wa', async () => { apply(await del<AlertsView>('/alertas/whatsapp')); toast('WhatsApp desconectado'); })}>Desconectar WhatsApp</button>
         </> : !wa.available ? (
           <p className="small muted">O envio pelo WhatsApp ainda não está disponível. Use os avisos por e-mail.</p>
-        ) : sent ? <>
+        ) : <>
+          {wa.permitAvailable && <>
+            <p className="small">Toque no botão: o WhatsApp abre com uma mensagem pronta para o Kofre. É só enviar — o número que mandar a mensagem passa a receber os avisos.</p>
+            <button className="btn primary block" disabled={dis} onClick={() => run('permitir', async () => { await openWhatsAppPermission(); setWaiting(true); toast('Toque em Enviar no WhatsApp para confirmar'); })}>{busy === 'permitir' ? 'Abrindo…' : 'Permitir no WhatsApp'}</button>
+            {waiting && <p className="small muted">Esperando a sua mensagem no WhatsApp… Depois de enviar, volte para cá: a tela atualiza sozinha.</p>}
+          </>}
+          <details className="mt" open={!wa.permitAvailable}>
+          <summary className="small strong">Prefiro receber um código</summary>
+          {sent ? <>
           <p className="small">Enviamos um código para <strong>{sent}</strong> no WhatsApp.</p>
           <Field label="Código de 6 dígitos"><input className="code-input" inputMode="numeric" autoComplete="one-time-code" maxLength={6} value={code} onChange={(e) => setCode(e.target.value.replace(/\D/g, '').slice(0, 6))} aria-label="Código do WhatsApp" /></Field>
           <div className="row gap wrap">
@@ -92,6 +111,8 @@ export function Alertas({ onBack }: { onBack: () => void }) {
           {wa.signupPhone && <button className="btn outline block" disabled={dis || !optIn} onClick={() => run('wa', async () => { apply(await post<AlertsView>('/alertas/whatsapp/usar-cadastro', { optIn: true })); toast('WhatsApp conectado'); })}>Usar meu celular do cadastro ({wa.signupPhone})</button>}
           <Field label={wa.signupPhone ? 'Ou outro número' : 'Número do WhatsApp'}><input type="tel" inputMode="tel" placeholder="(11) 91234-5678" value={phone} onChange={(e) => setPhone(maskCelular(e.target.value))} /></Field>
           <button className="btn primary" disabled={dis || !optIn || phone.replace(/\D/g, '').length < 11} onClick={() => run('wa', async () => { const r = await post<{ phone: string }>('/alertas/whatsapp/iniciar', { celular: phone, optIn: true }); setSent(r.phone); })}>Enviar código</button>
+          </>}
+          </details>
         </>}
       </div>
 

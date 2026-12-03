@@ -2,10 +2,21 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.5.0';
+export const APP_VERSION = '2.6.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.6.0',
+    data: '2026-12-03',
+    titulo: 'Avisos no WhatsApp com um toque',
+    itens: [
+      'Agora dá para permitir os avisos do Kofre no WhatsApp com um toque: o WhatsApp abre com uma mensagem pronta, é só enviar.',
+      'O número que enviar a mensagem passa a receber os avisos (conta vencendo, boleto novo e limite de gastos).',
+      'Prefere do jeito antigo? Em Perfil → Alertas, toque em "Prefiro receber um código".',
+      'Para parar quando quiser, responda SAIR na conversa.',
+    ],
+  },
   {
     versao: '2.5.0',
     data: '2026-12-02',

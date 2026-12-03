@@ -14,7 +14,7 @@ export interface AlertsView {
   limits: { monthlyCents: number | null; byCategory: Record<string, number> };
   sync: { consent: boolean; consentAt: string | null; lastSyncAt: string | null };
   spent: { month: string | null; cents: number; byCategory: Record<string, number> };
-  whatsapp: { available: boolean; phone: string | null; connected: boolean; optInAt: string | null; pendingPhone: string | null; signupPhone: string | null };
+  whatsapp: { available: boolean; phone: string | null; connected: boolean; optInAt: string | null; pendingPhone: string | null; signupPhone: string | null; permitAvailable?: boolean };
   recent: { type: string; at: string; status: string; channels: string }[];
 }
 

@@ -185,6 +185,8 @@ model AlertSettings {
   waCodeExpiresAt    DateTime?
   waAttempts         Int       @default(0)
   waLastSentAt       DateTime?
+  /// 2.6.0: quando a pessoa tocou "Agora não" no convite "Receber avisos no WhatsApp?" (volta a aparecer depois de 7 dias).
+  waPromptDismissedAt DateTime?
   createdAt          DateTime  @default(now())
   updatedAt          DateTime  @updatedAt
   user               User      @relation(fields: [userId], references: [id], onDelete: Cascade)
@@ -418,4 +420,18 @@ model WaOptOut {
   phone     String   @id
   userId    String?
   createdAt DateTime @default(now())
+}
+
+/// 2.6.0 — Permissão pelo WhatsApp: o app gera um código de 6 caracteres e abre a conversa com o número do Kofre
+/// já com a mensagem "Quero receber os avisos do Kofre. Código: XXXXXX". Quando a mensagem chega, o número que
+/// mandou fica ligado à conta (verificado + opt-in). Vale 30 min e uma vez só.
+model WaOptInToken {
+  id        String    @id @default(cuid())
+  userId    String
+  code      String    @unique
+  expiresAt DateTime
+  usedAt    DateTime?
+  createdAt DateTime  @default(now())
+
+  @@index([userId])
 }

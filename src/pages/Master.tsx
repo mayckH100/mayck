@@ -414,7 +414,7 @@ interface WaView {
   status: 'NOT_CONNECTED' | 'CONNECTING' | 'QR_PENDING' | 'CONNECTED'; phone: string | null; phoneMasked: string | null; qr: string | null;
   pairing: { expiresAt: string; phone: string } | null; lastError: string | null; reconnecting: boolean; usable: boolean;
   settings: { useForAlerts: boolean; maxPerHour: number }; usage: { sentLastHour: number; maxPerHour: number; queued: number };
-  pairingCode?: string; pairingExpiresAt?: string;
+  pairingCode?: string; pairingExpiresAt?: string; optedInClients?: number;
 }
 const WA_STATUS: Record<WaView['status'], [string, string]> = {
   NOT_CONNECTED: ['Desconectado', 'vencida'], CONNECTING: ['Conectando…', 'trial'], QR_PENDING: ['Aguardando leitura', 'trial'], CONNECTED: ['Conectado', 'ativa'],
@@ -507,6 +507,7 @@ function WhatsApp() {
           <Field label="Máximo de mensagens por hora"><input type="number" min={1} max={300} value={max} onChange={(e) => setMax(Number(e.target.value))} /></Field>
           <button className="btn small" disabled={!!busy || max === v.settings.maxPerHour} onClick={() => run('cfg', () => put('/master/whatsapp/config', { maxPerHour: max }), 'Salvo')}>Salvar</button>
         </div>
+        <p className="small">Clientes com permissão para receber no WhatsApp: <strong>{v.optedInClients ?? 0}</strong></p>
         <p className="small muted">Na última hora: {v.usage.sentLastHour} de {v.usage.maxPerHour} mensagens{v.usage.queued ? ` · ${v.usage.queued} na fila` : ''}. Espera aleatória de 3 a 8 s entre mensagens; só recebe quem confirmou o celular e aceitou os avisos; toda mensagem termina com “Responda SAIR para não receber mais”.</p>
       </div>
     </>

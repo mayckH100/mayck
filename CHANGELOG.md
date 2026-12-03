@@ -1,5 +1,28 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.6.0 — 03/12/2026
+
+Permissão do cliente para receber avisos no WhatsApp com um toque (opt-in iniciado pelo cliente).
+
+- **Código de permissão** (`server/whatsapp/optin.ts`, migração `0006_whatsapp_optin`): tabela `WaOptInToken`
+  (código de 6 caracteres sem 0/O/1/I/L e com pelo menos um número, válido por 30 min, uso único; pedir outro invalida
+  o anterior) e `AlertSettings.waPromptDismissedAt`.
+- **Rotas** (`server/alertas/routes.ts`): `POST /api/alertas/whatsapp/permitir` → `{ code, link, expiresAt }` com
+  `https://wa.me/<número do Kofre>?text=Quero receber os avisos do Kofre. Código: XXXXXX` (409 se o WhatsApp do Kofre
+  não estiver disponível); `GET /api/alertas/whatsapp/convite` → `{ eligible }` (WhatsApp do Kofre disponível, sem
+  permissão, sem "Agora não" nos últimos 7 dias, sem SAIR); `POST /api/alertas/whatsapp/convite/dispensar`. O fluxo
+  antigo (`/whatsapp/iniciar` + `/confirmar` + `/usar-cadastro`) continua como alternativa.
+- **Mensagem recebida** (tratada antes do SAIR em `server/app.ts`): código válido → o número que mandou fica ligado à
+  conta (`waPhone`, `waVerifiedAt`, `waOptInAt`, canal WhatsApp ligado, SAIR antigo desfeito), auditoria
+  `whatsapp.optin` e uma resposta de confirmação. Código inválido/expirado/usado por outro número → uma mensagem de
+  ajuda por remetente a cada 10 min. Conversas comuns do dono continuam ignoradas. Textos recebidos lidos até 120
+  caracteres (antes 40).
+- **App**: pop-up "Receber avisos no WhatsApp?" (`src/components/WhatsAppInvite.tsx`, botões "Permitir no WhatsApp" e
+  "Agora não"; espera as Novidades fecharem); em Perfil → Alertas o botão principal "Permitir no WhatsApp" e o fluxo
+  antigo em "Prefiro receber um código"; a tela atualiza ao voltar do WhatsApp (`visibilitychange`).
+- **Master → WhatsApp**: número de clientes com permissão.
+- Testes: `server/__tests__/whatsapp-optin.test.ts`.
+
 ## 2.5.0 — 02/12/2026
 
 WhatsApp por QR Code ou código de pareamento (Baileys 7.0.0-rc14, não oficial, grátis), conectado pelo Master.

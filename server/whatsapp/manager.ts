@@ -19,7 +19,8 @@ import { SendLimiter, type Priority } from './limiter.js';
  * Por ser o número PESSOAL do dono:
  *  - não marca "online" ao conectar (o celular continua recebendo notificações normalmente);
  *  - não baixa histórico e ignora grupos, listas de transmissão, status e canais (menos memória e menos gravações);
- *  - só lê mensagens individuais para tratar "SAIR" de quem é cliente do Kofre (ver optout.ts); nada mais é respondido.
+ *  - só lê mensagens individuais curtas para tratar "SAIR" de quem é cliente (optout.ts) e o código da permissão
+ *    (2.6.0, optin.ts); nada mais é respondido.
  */
 export const SESSION_ID = 'principal';
 export type QrStatus = 'NOT_CONNECTED' | 'CONNECTING' | 'QR_PENDING' | 'CONNECTED';
@@ -147,6 +148,8 @@ export class NoWhatsAppError extends Error {
   constructor() { super('Este número não tem WhatsApp'); }
 }
 
+/** Tamanho máximo de texto recebido que é lido (o resto é conversa pessoal do dono e é ignorado). */
+export const MAX_INBOUND_TEXT = 120;
 export interface InboundText { phone: string; text: string }
 type InboundHandler = (m: InboundText) => Promise<void>;
 
@@ -358,7 +361,8 @@ class QrManager {
     const jid = key.remoteJid ?? '';
     if (!jid || isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)) return;
     const text = m.message?.conversation ?? m.message?.extendedTextMessage?.text ?? '';
-    if (!text || text.length > 40) return; // "SAIR" é curto: mensagens longas nem são olhadas
+    // "SAIR" e a mensagem da permissão (2.6.0) são curtos: mensagens longas nem são olhadas.
+    if (!text || text.length > MAX_INBOUND_TEXT) return;
     let phone = jidToNumber(jid) ?? jidToNumber(key.remoteJidAlt);
     if (!phone && jid.endsWith('@lid')) {
       const pn = await sock.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null);

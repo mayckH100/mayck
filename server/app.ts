@@ -17,14 +17,18 @@ import { versaoInfo } from './lib/versao.js';
 import { compartilhadoRouter } from './compartilhado/routes.js';
 import { qrManager } from './whatsapp/manager.js';
 import { handleOptOutMessage } from './whatsapp/optout.js';
+import { handleOptInMessage } from './whatsapp/optin.js';
 
 /**
  * Um único Web Service: API em /api e o build do app (dist/) servido na raiz, com fallback para o index.html.
  */
 export function createApp(opts: { staticDir?: string | null } = {}) {
   const app = express();
-  // 2.5.0: respostas recebidas no WhatsApp por QR: só "SAIR" de clientes é tratado.
-  qrManager.setInboundHandler(async (m) => { await handleOptOutMessage(m); });
+  // Mensagens recebidas no WhatsApp por QR: 2.6.0 código da permissão (antes de tudo), 2.5.0 "SAIR" de clientes.
+  qrManager.setInboundHandler(async (m) => {
+    if (await handleOptInMessage(m)) return;
+    await handleOptOutMessage(m);
+  });
   app.set('trust proxy', 1);
   app.disable('x-powered-by');
   app.use(helmet({

@@ -2,6 +2,9 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.6.0**: o cliente permite os avisos no WhatsApp com um toque — o app abre a conversa com o número do Kofre
+com uma mensagem e um código prontos; ao enviar, o número fica ligado à conta (veja “Permissão pelo WhatsApp”).
+
 **Versão 2.5.0**: WhatsApp por **QR Code ou código de pareamento** (Baileys, não oficial, grátis) no Painel Master →
 WhatsApp: o dono conecta o próprio número e os códigos do celular e os alertas saem por ele (veja “WhatsApp por QR Code”).
 
@@ -73,6 +76,17 @@ uma cópia mínima das contas (descrição, valor, vencimento, status, categoria
   (registro único gravado antes do envio), entre 8h e 21h.
 
 Moeda em BRL, datas em dd/mm/aaaa (o campo de data usa esse formato em qualquer idioma do navegador), “hoje” calculado no fuso America/Sao_Paulo.
+
+## Permissão pelo WhatsApp (2.6.0)
+
+- Pop-up **“Receber avisos no WhatsApp?”** (Permitir no WhatsApp / Agora não) para quem ainda não permitiu, só quando o
+  WhatsApp do Kofre está conectado no Master. “Agora não” volta a perguntar depois de 7 dias; quem respondeu SAIR não
+  é convidado de novo. Em **Perfil → Alertas**, o botão principal é **Permitir no WhatsApp**; o código pelo número
+  (fluxo antigo) fica em “Prefiro receber um código”.
+- O app pede `POST /api/alertas/whatsapp/permitir` e abre `https://wa.me/<número do Kofre>?text=…Código: XXXXXX`.
+  O código vale 30 minutos e uma vez só. Quando a mensagem chega, o número que mandou fica confirmado, com opt-in, e o
+  canal WhatsApp liga; o cliente recebe uma confirmação. Código inválido/expirado: uma ajuda por remetente a cada 10 min.
+- O Master → WhatsApp mostra quantos clientes deram permissão. Nenhuma variável de ambiente nova.
 
 ## WhatsApp por QR Code (2.5.0)
 
@@ -219,7 +233,7 @@ server/
   auth/           cadastro (código e-mail + celular), login, sessão/CSRF, esqueci senha, Master (SUPERADMIN_EMAILS)
   billing/        Mercado Pago (Checkout Pro, webhook x-signature), regras da assinatura, lembrete de vencimento
   master/         Painel Master (dashboard, clientes, pagamentos, renovações, cupons, WhatsApp, atividade, CSV)
-  whatsapp/       2.5.0: WhatsApp por QR Code (Baileys): sessão cifrada no banco, fila com limite, SAIR
+  whatsapp/       2.5.0: WhatsApp por QR Code (Baileys): sessão cifrada no banco, fila com limite, SAIR; 2.6.0: permissão pelo código (optin.ts)
   coupons/        cupons de desconto (preço final sempre calculado no servidor)
   novidades/      avisos do Master (pop-up) e marcação de visto
   perfil/         nome, senha, foto
