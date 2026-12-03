@@ -110,3 +110,35 @@ export function historyContent(m: { direction: string; sender?: string | null; t
   const said = clean(m.transcript && audio ? m.transcript : m.body ?? '');
   return audio && m.sender === 'ai' ? `${MARK_AI_AUDIO} ${said}` : said;
 }
+
+/** Mensagem do cliente usada para decidir o formato da resposta (mais recente primeiro). */
+export type InboundForVoice = { type?: string | null; body?: string | null; transcript?: string | null; createdAt?: Date | string | null };
+
+/** Quanto tempo / quantas mensagens um pedido de formato ("manda por áudio", "escreve") continua valendo. */
+export const VOICE_PREF_MAX_MS = 2 * 60 * 60 * 1000;
+export const VOICE_PREF_MAX_MSGS = 6;
+
+const isAudioMsg = (t?: string | null) => t === 'audio' || t === 'voice' || t === 'ptt';
+
+/**
+ * v1.63.5: decide o formato desta resposta olhando as mensagens do cliente (mais recente primeiro).
+ * 1) A mensagem atual pede áudio ou texto → vale o pedido (mesmo que ela tenha vindo no outro formato).
+ * 2) Um pedido recente (até 6 mensagens do cliente e 2 horas) continua valendo.
+ * 3) Sem pedido → espelha a mensagem atual: áudio responde áudio, texto responde texto.
+ * Antes a preferência ficava gravada para sempre na conversa e a IA trocava o formato sem motivo.
+ */
+export function resolveVoicePreference(inbound: InboundForVoice[], now: Date = new Date()): { pref: VoicePreference | null; inboundWasAudio: boolean } {
+  const current = inbound[0];
+  const inboundWasAudio = !!current && isAudioMsg(current.type);
+  const recentes = inbound.slice(0, VOICE_PREF_MAX_MSGS);
+  for (let i = 0; i < recentes.length; i++) {
+    const m = recentes[i];
+    if (i > 0 && m.createdAt) {
+      const t = new Date(m.createdAt).getTime();
+      if (Number.isFinite(t) && now.getTime() - t > VOICE_PREF_MAX_MS) break;
+    }
+    const asked = detectVoicePreference(m.transcript ?? m.body ?? '');
+    if (asked) return { pref: asked, inboundWasAudio };
+  }
+  return { pref: null, inboundWasAudio };
+}

@@ -21,6 +21,15 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.5',
+    data: '03/12/2026',
+    titulo: 'IA responde no formato certo: áudio ou texto',
+    itens: [
+      'A IA responde por texto quando o cliente escreve e por áudio quando o cliente manda áudio, sem trocar sozinha.',
+      'Se o cliente escrever pedindo áudio (ou mandar áudio pedindo resposta escrita), a IA atende o pedido e mantém por um tempo.',
+    ],
+  },
+  {
     versao: '1.63.4',
     data: '03/12/2026',
     titulo: 'Código de barras do produto: câmera e conferência',

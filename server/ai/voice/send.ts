@@ -9,7 +9,7 @@ import { prisma } from '../../db.js';
 import { sendOutbound, resolveChannel, isQrChannel } from '../../whatsapp/messaging.js';
 import { qrManager } from '../../whatsapp/qr/manager.js';
 import { isAudioType } from './spoken.js';
-import { decideWithPreference } from './preference.js';
+import { decideWithPreference, resolveVoicePreference, VOICE_PREF_MAX_MSGS } from './preference.js';
 import { synthesizeReply } from './service.js';
 import { sendClip } from './clips.js';
 
@@ -63,8 +63,10 @@ export async function sendAiReply(conv: Conversation, contact: Contact, text: st
     if (!s?.voiceEnabled || contact.optOut) return sendText(text);
     // Preferência do cliente nesta conversa (pediu áudio/texto) vale acima do modo da empresa; lida do banco
     // porque acabou de ser gravada ao gerar a resposta (o objeto `conv` pode estar desatualizado).
-    const fresh = await prisma.conversation.findUnique({ where: { id: conv.id }, select: { voicePreference: true } });
-    if (!decideWithPreference(s, await lastInboundWasAudio(conv.id), fresh?.voicePreference)) return sendText(text);
+    // v1.63.5: pedido do cliente (mensagem atual ou recente) ou espelho do formato da mensagem atual.
+    const ins = await prisma.message.findMany({ where: { conversationId: conv.id, direction: 'IN' }, orderBy: { createdAt: 'desc' }, take: VOICE_PREF_MAX_MSGS, select: { type: true, body: true, transcript: true, createdAt: true } });
+    const vp = resolveVoicePreference(ins);
+    if (!decideWithPreference(s, vp.inboundWasAudio, vp.pref)) return sendText(text);
     const channel = await resolveChannel(conv);
     const qr = isQrChannel(channel) && channel ? channel.id : null;
     // "gravando áudio..." enquanto a voz é gerada (só no modo QR; a API oficial não tem esse aviso).

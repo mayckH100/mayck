@@ -25,7 +25,7 @@ import { conversaAvancadaFor, conversaPromptSection, estiloFinal, revisarRespost
 import { extrairPlano, resumoHandoff, type Plano } from '../sdr/conversa.js';
 import { applyOrderTag, intentFromText, ordersPromptSection, tagConversation } from '../agenda/orders.js';
 import { notAutoReply } from '../sdr/autoReply.js';
-import { detectVoicePreference, decideWithPreference, historyContent, isVoicePreference, MARK_CLIENT_AUDIO, stripVoiceMarkers, voicePromptSection, type VoicePreference } from './voice/preference.js';
+import { detectVoicePreference, decideWithPreference, historyContent, isVoicePreference, MARK_CLIENT_AUDIO, resolveVoicePreference, stripVoiceMarkers, voicePromptSection, VOICE_PREF_MAX_MSGS, type VoicePreference } from './voice/preference.js';
 import { isAudioType } from './voice/spoken.js';
 import { clipsPromptSection, extractClipMarker, validClip } from './voice/clips.js';
 
@@ -141,13 +141,16 @@ export function mentionsCompetitor(text: string): boolean {
 async function voiceContext(orgId: string, conversationId: string, text: string, s: { voiceEnabled: boolean; voiceReplyMode: string }, inboundWasAudio: boolean): Promise<string> {
   let pref: VoicePreference | null = null;
   if (conversationId) {
+    // v1.63.5: mesma regra do envio (send.ts): pedido na mensagem atual ou recente; senão espelha o formato.
+    const ins = await prisma.message.findMany({ where: { conversationId, direction: 'IN' }, orderBy: { createdAt: 'desc' }, take: VOICE_PREF_MAX_MSGS, select: { type: true, body: true, transcript: true, createdAt: true } });
+    const r = resolveVoicePreference(ins.length ? ins : [{ type: inboundWasAudio ? 'audio' : 'text', body: text }]);
+    pref = r.pref;
+    inboundWasAudio = r.inboundWasAudio;
     const conv = await prisma.conversation.findFirst({ where: { id: conversationId, orgId }, select: { voicePreference: true } });
-    pref = isVoicePreference(conv?.voicePreference) ? conv.voicePreference : null;
     const asked = detectVoicePreference(text);
-    if (asked && asked !== pref) {
+    if (asked && asked !== (isVoicePreference(conv?.voicePreference) ? conv?.voicePreference : null)) {
       await prisma.conversation.update({ where: { id: conversationId }, data: { voicePreference: asked } });
       console.info('[voz] preferência do cliente nesta conversa', { orgId, conversationId, preferencia: asked });
-      pref = asked;
     }
   }
   const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { name: true } });
@@ -266,7 +269,7 @@ async function generateAiReplyInner(args: { orgId: string; conversationId: strin
   // Voz: preferência do cliente nesta conversa (pedido explícito de áudio/texto, detector por palavras) e
   // o que a IA de fato consegue fazer aqui. Falha aqui nunca derruba a resposta.
   const lastIn = history.find((m) => m.direction === 'IN');
-  const inboundWasAudio = !!lastIn && history[0]?.id === lastIn.id && isAudioType(lastIn.type);
+  const inboundWasAudio = !!lastIn && isAudioType(lastIn.type);
   const voiceBase = await voiceContext(orgId, conversationId, text, s, inboundWasAudio).catch(() => '');
   // v1.47.0: biblioteca de áudios gravados (a IA escolhe pelo contexto com o marcador [AUDIO:id]).
   const clipsSec = conversationId ? await clipsPromptSection(orgId, conversationId, !!s.voiceLibraryEnabled).catch(() => '') : '';
