@@ -651,3 +651,7 @@ Entradas antigas assinadas "Hark" podem ser de qualquer um. Se não souber qual 
 - Dificuldades: todos os canais WhatsApp caíram (30/11 12:49 device_removed no "cel preto"; WhatsApp 1 e 2 são o mesmo número) e o QR não saía desde o deploy da 1.62.0. Push pelo sandbox não funciona; subir pelo upload web do GitHub e Manual Deploy no Render.
 - Falta fazer: Mayck reconectar os canais pelo QR e testar ROTAS no celular; corrigir canSend() que libera canal ainda reconectando (campanhas alternam e marcam destinatários como FALHOU; reenviar falhas após reconectar); investigar "aguardando a instância anterior liberar a sessão" nos logs; atualizar Baileys para 7.0.0 final; confirmar que o modelo Gemini lê imagem; lembretes D-3/D-1 do ROTAS; página do ROTAS no site (mostrar texto antes).
 - O que melhorar: logar toda falha de conexão do WhatsApp e alertar quando nenhum canal reconecta após deploy; não deixar o mesmo número em dois canais.
+
+## Atualização 2026-12-02 — Leandro: novo WhatsApp da MCK no site — v1.63.2
+- **Feito:** pedido do Mayck: número da empresa no site trocado de (11) 99319-5300 para (11) 95702-4428 em todas as páginas de /empresa (rodapé, botões wa.me, JSON-LD telephone, ajuda/contato), em `assets/site.js` (MCK_WHATSAPP_NUMERO) e em `scripts/site-profissional.py`. Testes de exemplo que usam o número antigo como JID não mudaram (são dados fictícios de teste).
+- **Falta:** se o Master › Configurações › Site oficial tiver WhatsApp preenchido com o número antigo, trocar lá também (o site.js usa esse valor quando existe).

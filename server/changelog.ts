@@ -21,6 +21,14 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.2',
+    data: '02/12/2026',
+    titulo: 'Novo WhatsApp da MCK no site',
+    itens: [
+      'O site da MCK passa a mostrar o novo WhatsApp de atendimento: (11) 95702-4428.',
+    ],
+  },
+  {
     versao: '1.63.1',
     data: '01/12/2026',
     titulo: 'MCK ROTAS: corrigir paradas com a rota em andamento',

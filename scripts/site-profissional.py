@@ -30,7 +30,7 @@ SOCIAL = [
     ('in', 'LinkedIn', 'https://www.linkedin.com/company/mckdesenvolvimento'),
 ]
 FB = 'https://www.facebook.com/profile.php?id=61596189174050'
-WA = 'https://wa.me/5511993195300'
+WA = 'https://wa.me/5511957024428'
 
 
 def webp_all():
@@ -120,7 +120,7 @@ def header_footer(h):
     # contato completo no rodapé (coluna Empresa)
     if 'class="ft-wa"' not in h:
         h = h.replace('<a href="mailto:mckdevbr@gmail.com">mckdevbr@gmail.com</a><a href="/privacidade.html">',
-                      f'<a href="mailto:mckdevbr@gmail.com">mckdevbr@gmail.com</a><a class="ft-wa" href="{WA}" target="_blank" rel="noopener">WhatsApp (11) 99319-5300</a><a href="/empresa#seguranca">Segurança e LGPD</a><a href="/privacidade.html">', 1)
+                      f'<a href="mailto:mckdevbr@gmail.com">mckdevbr@gmail.com</a><a class="ft-wa" href="{WA}" target="_blank" rel="noopener">WhatsApp (11) 95702-4428</a><a href="/empresa#seguranca">Segurança e LGPD</a><a href="/privacidade.html">', 1)
     if 'Atendimento em todo o Brasil' not in h:
         h = h.replace('CNPJ 58.460.367/0001-78</span><span>', 'CNPJ 58.460.367/0001-78 · Atendimento em todo o Brasil</span><span>', 1)
     return h
@@ -150,7 +150,7 @@ def fix_jsonld(h, plans=None, home=False, faq=None):
                     same.append(u)
             n['address'] = {'@type': 'PostalAddress', 'addressLocality': 'Carapicuíba', 'addressRegion': 'SP', 'addressCountry': 'BR'}
             n['contactPoint'] = {'@type': 'ContactPoint', 'contactType': 'customer support', 'email': 'mckdevbr@gmail.com',
-                                 'telephone': '+55-11-99319-5300', 'availableLanguage': 'pt-BR', 'areaServed': 'BR'}
+                                 'telephone': '+55-11-95702-4428', 'availableLanguage': 'pt-BR', 'areaServed': 'BR'}
         if n.get('@type') == 'SoftwareApplication' and plans:
             pid = 'MCKBOT' if n.get('name') == 'MCKBOT' else 'MCKMENSAGEM' if n.get('name') == 'MCK Mensagens' else 'COMBO' if n.get('name') == 'MCK ERP' else None
             p = plans.get(pid)
@@ -208,7 +208,7 @@ TRUST = ('<!-- confianca:start --><section class="alt" id="seguranca"><div class
          '<div class="card"><div class="ico">💾</div><h3>Cópia de segurança diária</h3><p>O banco de dados é copiado todos os dias, de forma automática e cifrada.</p></div>\n'
          '<div class="card"><div class="ico">⚖️</div><h3>LGPD na prática</h3><p>Consentimento registrado, opt-out automático ("SAIR") e quem pede para sair não recebe mais mensagens. Veja a <a href="/privacidade.html">Política de Privacidade</a>.</p></div>\n'
          '<div class="card"><div class="ico">👥</div><h3>Cada empresa vê só o que é dela</h3><p>Dados separados por empresa e permissões por membro da equipe (módulos e números de WhatsApp).</p></div>\n'
-         '<div class="card"><div class="ico">💬</div><h3>Suporte de verdade</h3><p>Fale com a equipe pelo e-mail mckdevbr@gmail.com ou pelo WhatsApp (11) 99319-5300.</p></div>\n'
+         '<div class="card"><div class="ico">💬</div><h3>Suporte de verdade</h3><p>Fale com a equipe pelo e-mail mckdevbr@gmail.com ou pelo WhatsApp (11) 95702-4428.</p></div>\n'
          '</div></div></section><!-- confianca:end -->\n')
 
 FAQ = [
