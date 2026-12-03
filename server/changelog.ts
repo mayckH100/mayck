@@ -21,6 +21,17 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.4',
+    data: '03/12/2026',
+    titulo: 'Código de barras do produto: câmera e conferência',
+    itens: [
+      'No cadastro de produto, o botão Ler usa a câmera do celular para pegar o código de barras da embalagem.',
+      'O código digitado é conferido: se faltar número ou o último número não bater, o sistema avisa antes de salvar.',
+      'O mesmo código de barras não entra em dois produtos: o sistema mostra em qual produto ele já está.',
+      'Produto sem código de barras continua ganhando um código gerado pelo sistema.',
+    ],
+  },
+  {
     versao: '1.63.3',
     data: '02/12/2026',
     titulo: 'Nome MCK DESENVOLVIMENTO na fatura do cartão',
