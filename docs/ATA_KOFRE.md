@@ -109,8 +109,8 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.3.0 | 2026-12-02 | 59bac25 | Conta recorrente mensal | no ar |
 | 2.4.0 | 2026-12-02 | cbb55d1 | Convite parceiro/família, contas compartilhadas | no ar |
 | 2.5.0 | 2026-12-02 | 1dbbbe9 | WhatsApp por QR/código no Master (Baileys) | **produção atual** |
-| 2.6.0 | 2026-12-03 | — | Permissão do cliente para avisos no WhatsApp (pop-up + código) | em construção |
-| 2.7.0 | 2026-12-03 | — | Despesas por foto de comprovante no WhatsApp (Gemini) | em construção |
+| 2.6.0 | 2026-12-03 | 548140c | Permissão do cliente para avisos no WhatsApp: pop-up + botão "Permitir no WhatsApp" (wa.me com código de 6 caracteres, 30 min), número ligado ao receber a mensagem; fluxo antigo em "Prefiro receber um código"; Master conta clientes com permissão | no GitHub (kofre), **sem deploy** |
+| 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | no GitHub (kofre), **sem deploy** |
 
 ## 10. Como retomar (checklist para outro Hark)
 
