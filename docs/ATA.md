@@ -17,6 +17,7 @@ Entradas antigas assinadas "Hark" podem ser de qualquer um. Se não souber qual 
 - Código: este repositório (mayckH100/mayck), branch única `master`.
 - Deploy: Render Free (mckbot.onrender.com). O Render Free bloqueia SMTP; e-mail sai pela API do Brevo.
 - Site da empresa: /empresa. MCK Mensagens: /mensagem.
+- ATA do Minha Caixa Kofre (app separado, branch `kofre`): docs/ATA_KOFRE.md.
 - Documentação: docs/DEPLOY.md, docs/REQUISITOS.md, docs/AGENDA.md, docs/RELATORIO_TESTES.md.
 
 ## Regras
