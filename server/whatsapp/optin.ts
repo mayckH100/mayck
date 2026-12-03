@@ -2,7 +2,7 @@ import { randomInt } from 'node:crypto';
 import { prisma } from '../db.js';
 import { audit } from '../lib/audit.js';
 import { isTest } from '../config.js';
-import { maskPhone, qrManager, type InboundText } from './manager.js';
+import { last4, maskPhone, qrManager, type InboundText } from './manager.js';
 import { canonicalPhone, clearOptOut } from './optout.js';
 
 /**
@@ -82,24 +82,27 @@ export async function handleOptInMessage(m: InboundText, now = new Date()): Prom
   const parsed = parseOptInMessage(m.text);
   if (!parsed) return false;
   const phone = canonicalPhone(m.phone);
+  const log = (x: string) => { if (!isTest()) console.info(`[comprovantes] permissão de ${last4(phone)}: ${x}`); };
   const token = parsed.code ? await prisma.waOptInToken.findUnique({ where: { code: parsed.code } }) : null;
-  if (!token || token.expiresAt <= now) { await helpOnce(m.phone); return true; }
+  if (!token || token.expiresAt <= now) { log(!parsed.code ? 'convite sem código' : !token ? 'código não encontrado' : 'código expirado'); await helpOnce(m.phone); return true; }
   if (token.usedAt) {
     // Já usado: se foi este mesmo número, a pessoa só mandou de novo — nada a responder.
     const s = await prisma.alertSettings.findUnique({ where: { userId: token.userId } });
+    log(s?.waPhone === phone ? 'código já usado por este número' : 'código já usado por outro número');
     if (s?.waPhone !== phone) await helpOnce(m.phone);
     return true;
   }
   const user = await prisma.user.findUnique({ where: { id: token.userId }, select: { id: true, disabledAt: true } });
-  if (!user || user.disabledAt) { await helpOnce(m.phone); return true; }
+  if (!user || user.disabledAt) { log('conta inexistente/desativada'); await helpOnce(m.phone); return true; }
   const claimed = await prisma.waOptInToken.updateMany({ where: { id: token.id, usedAt: null }, data: { usedAt: now } });
-  if (claimed.count !== 1) return true; // outra mensagem igual chegou junto e já tratou
+  if (claimed.count !== 1) { log('código tratado por outra mensagem'); return true; } // outra mensagem igual chegou junto e já tratou
   await clearOptOut(phone);
   await prisma.alertSettings.upsert({
     where: { userId: user.id },
     create: { userId: user.id, waPhone: phone, waVerifiedAt: now, waOptInAt: now, channelWhatsapp: true, waPromptDismissedAt: null },
     update: { waPhone: phone, waVerifiedAt: now, waOptInAt: now, channelWhatsapp: true, waPendingPhone: null, waCodeHash: null, waCodeExpiresAt: null, waAttempts: 0 },
   });
+  log('número ligado à conta');
   await audit('whatsapp.optin', { actorUserId: user.id, userId: user.id, meta: { phone: maskPhone(phone), via: 'mensagem' } });
   await qrManager.sendText(m.phone, OPTIN_SUCCESS_REPLY, 'alta').catch((e) => console.warn('[whatsapp-optin] confirmação não enviada:', (e as Error).message));
   return true;

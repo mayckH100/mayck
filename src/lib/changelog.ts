@@ -2,10 +2,19 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.7.0';
+export const APP_VERSION = '2.7.1';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.7.1',
+    data: '2026-12-03',
+    titulo: 'Comprovantes pelo WhatsApp mais confiáveis',
+    itens: [
+      'O Kofre agora reconhece o seu número em mais casos ao receber a foto do comprovante (inclusive contas antigas do WhatsApp).',
+      'Mandou a foto sem ter ligado o WhatsApp? O Kofre responde explicando como permitir: Mais > Alertas > Permitir no WhatsApp.',
+    ],
+  },
   {
     versao: '2.7.0',
     data: '2026-12-03',

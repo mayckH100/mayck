@@ -164,14 +164,16 @@ describe('2.7.0 — comprovantes pelo WhatsApp', () => {
     expect(await prisma.comprovanteLancamento.count({ where: { userId: u.userId, status: 'confirmado' } })).toBe(1);
   });
 
-  it('quem não deu permissão (contato pessoal do dono) é ignorado; SAIR também bloqueia', async () => {
+  it('quem não deu permissão recebe só a instrução (2.7.1) e nada é lido; SAIR bloqueia sem resposta', async () => {
     reads.push(restaurante());
     await photo('5521991112222');
-    expect(sock.sent.length).toBe(0);
+    expect(sock.sent.map((x) => x.text)).toEqual([MSG.naoVinculado]);
     expect(extractCalls).toBe(0);
     const u = await signupOff(); // sem permissão
     await photo(digitsOf(u.celular));
-    expect(sock.sent.length).toBe(0);
+    expect(sock.sent.length).toBe(2);
+    expect(last()).toBe(MSG.naoVinculado);
+    expect(extractCalls).toBe(0);
     const c = await client();
     await text(c.phone, 'SAIR');
     const n = sock.sent.length;

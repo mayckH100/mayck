@@ -1,11 +1,12 @@
 import { createHash } from 'node:crypto';
 import type { ComprovanteLancamento } from '@prisma/client';
 import { prisma } from '../db.js';
-import { num } from '../config.js';
+import { isTest, num } from '../config.js';
+import { isBootstrapSuperAdmin } from '../auth/superadmin.js';
 import { audit } from '../lib/audit.js';
 import { isActive } from '../billing/service.js';
 import { spDate } from '../alertas/service.js';
-import { MAX_INBOUND_MEDIA_BYTES, maskPhone, qrManager, type InboundText } from '../whatsapp/manager.js';
+import { MAX_INBOUND_MEDIA_BYTES, last4, maskPhone, qrManager, type InboundText } from '../whatsapp/manager.js';
 import { canonicalPhone, isOptedOut, phoneVariants } from '../whatsapp/optout.js';
 import {
   CAMPOS, CATEGORIAS, ExtractionError, extractionEnabled, extractor, PAGAMENTO_LABEL, PAGAMENTOS,
@@ -32,6 +33,7 @@ const dailyLimit = () => num('KOFRE_COMPROVANTES_DIA', 30);
 const NOTICE_WINDOW_MS = 60 * 60_000;
 
 export const MSG = {
+  naoVinculado: 'Recebi sua foto! Para lançar comprovantes pelo WhatsApp, abra o Minha Caixa Kofre > Mais > Alertas > Permitir no WhatsApp e envie a mensagem com o código. Depois é só mandar a foto de novo.',
   semLeitura: 'Recebi sua foto, obrigado! 📷 A leitura automática de comprovantes ainda não está disponível. Por enquanto, lance a despesa pelo app Minha Caixa Kofre.',
   semAssinatura: 'Recebi sua foto, mas a sua assinatura do Minha Caixa Kofre não está ativa. Renove no app para lançar comprovantes pelo WhatsApp.',
   limite: (n: number) => `Você chegou ao limite de ${n} comprovantes por dia pelo WhatsApp. Amanhã dá para mandar mais — ou lance pelo app.`,
@@ -166,28 +168,50 @@ export function parseCorrecao(text: string, hoje: string): { fields: Correcao; e
 }
 
 // ---------- Quem pode mandar ----------
-/** Cliente com permissão (2.6.0) para este número, ou null (contato pessoal do dono, sem permissão, SAIR). */
-export async function senderUser(phone: string) {
+const log = (msg: string) => { if (!isTest()) console.info(`[comprovantes] ${msg}`); };
+type SenderUser = { id: string; isSuperAdmin: boolean; email: string; disabledAt: Date | null };
+export type SenderLookup = { user: SenderUser; via: string } | { user: null; reason: 'nao_vinculado' | 'desativado' | 'optout'; tried: number };
+
+/**
+ * Cliente com permissão (2.6.0) para este número. 2.7.1: procura em todas as variantes do número (com/sem 55, com/sem
+ * o 9) e, se nada bater, pelos 8 últimos dígitos entre os números confirmados com permissão (só se houver um único).
+ */
+export async function findSender(phone: string): Promise<SenderLookup> {
   const variants = phoneVariants(phone);
-  const s = await prisma.alertSettings.findFirst({
-    where: { waPhone: { in: variants }, waVerifiedAt: { not: null }, waOptInAt: { not: null } },
-    orderBy: { waOptInAt: 'desc' },
-    include: { user: { select: { id: true, isSuperAdmin: true, disabledAt: true } } },
-  });
-  if (!s || s.user.disabledAt) return null;
-  if (await isOptedOut(phone)) return null;
-  return s.user;
+  const ok = { waVerifiedAt: { not: null }, waOptInAt: { not: null } } as const;
+  const include = { user: { select: { id: true, isSuperAdmin: true, email: true, disabledAt: true } } } as const;
+  let via = 'variantes';
+  let s = await prisma.alertSettings.findFirst({ where: { waPhone: { in: variants }, ...ok }, orderBy: { waOptInAt: 'desc' }, include });
+  if (!s) {
+    const tail = phone.replace(/\D/g, '').slice(-8);
+    if (tail.length === 8) {
+      const hits = await prisma.alertSettings.findMany({ where: { waPhone: { endsWith: tail }, ...ok }, include, take: 2 });
+      if (hits.length === 1) { s = hits[0]; via = 'ultimos8'; }
+      else if (hits.length > 1) log(`8 últimos dígitos de ${last4(phone)} batem com ${hits.length}+ contas: não escolho`);
+    }
+  }
+  if (!s) return { user: null, reason: (await isOptedOut(phone)) ? 'optout' : 'nao_vinculado', tried: variants.length + 1 };
+  if (s.user.disabledAt) return { user: null, reason: 'desativado', tried: variants.length };
+  if (await isOptedOut(phone) || (s.waPhone && s.waPhone !== canonicalPhone(phone) && await isOptedOut(s.waPhone))) return { user: null, reason: 'optout', tried: variants.length };
+  return { user: s.user, via };
 }
+/** Cliente com permissão para este número, ou null (sem permissão, conta desativada, SAIR). */
+export async function senderUser(phone: string) {
+  return (await findSender(phone)).user;
+}
+/** Master (superadmin no banco ou na lista SUPERADMIN_EMAILS) sempre pode lançar. */
+const isMaster = (u: SenderUser) => u.isSuperAdmin || isBootstrapSuperAdmin(u.email ?? '');
 
 const notices = new Map<string, number>();
+const UNLINKED_WINDOW_MS = 10 * 60_000;
 async function reply(phone: string, text: string) {
   await qrManager.sendText(phone, text, 'alta').catch((e) => console.warn('[comprovantes] resposta não enviada:', (e as Error).message));
 }
 /** Avisos repetitivos (sem leitura, sem assinatura, limite): no máximo um por hora por número e tipo. */
-async function notice(phone: string, kind: string, text: string) {
+async function notice(phone: string, kind: string, text: string, windowMs = NOTICE_WINDOW_MS) {
   const key = `${canonicalPhone(phone)}:${kind}`;
   const now = Date.now();
-  if (now - (notices.get(key) ?? 0) < NOTICE_WINDOW_MS) return;
+  if (now - (notices.get(key) ?? 0) < windowMs) { log(`aviso "${kind}" para ${last4(phone)} já enviado há pouco: não repito`); return; }
   notices.set(key, now);
   if (notices.size > 5000) notices.delete(notices.keys().next().value as string);
   await reply(phone, text);
@@ -206,22 +230,29 @@ const startOfSpDay = (now: Date) => new Date(`${spDate(now)}T00:00:00-03:00`);
 /** Foto/PDF recebido. true = tratado aqui. */
 export async function handleReceiptMedia(m: InboundText, now = new Date()): Promise<boolean> {
   if (!m.media) return false;
-  const user = await senderUser(m.phone);
-  if (!user) return false; // não é cliente com permissão: ignora (número pessoal do dono)
-  if (!(await isActive(user.id, user.isSuperAdmin, now))) { await notice(m.phone, 'assinatura', MSG.semAssinatura); return true; }
-  if (!extractionEnabled()) { await notice(m.phone, 'sem-leitura', MSG.semLeitura); return true; }
+  const who = await findSender(m.phone);
+  if (!who.user) {
+    log(`${m.media.kind} de ${last4(m.phone)}: ${who.reason === 'nao_vinculado' ? `nenhuma conta vinculada (${who.tried} formas tentadas)` : who.reason === 'optout' ? 'pediu SAIR' : 'conta desativada'}`);
+    // 2.7.1: número sem permissão recebe a instrução (uma vez a cada 10 min). Quem pediu SAIR não recebe nada.
+    if (who.reason === 'nao_vinculado') { await notice(m.phone, 'nao-vinculado', MSG.naoVinculado, UNLINKED_WINDOW_MS); return true; }
+    return false;
+  }
+  const user = who.user;
+  log(`${m.media.kind} de ${last4(m.phone)}: conta encontrada (${who.via})`);
+  if (!(isMaster(user) || await isActive(user.id, user.isSuperAdmin, now))) { log('sem assinatura ativa'); await notice(m.phone, 'assinatura', MSG.semAssinatura); return true; }
+  if (!extractionEnabled()) { log('leitura desligada (falta a chave da IA)'); await notice(m.phone, 'sem-leitura', MSG.semLeitura); return true; }
   const limit = dailyLimit();
   const today = await prisma.comprovanteLancamento.count({ where: { userId: user.id, createdAt: { gte: startOfSpDay(now) } } });
-  if (today >= limit) { await notice(m.phone, 'limite', MSG.limite(limit)); return true; }
-  if (m.media.size > MAX_INBOUND_MEDIA_BYTES) { await reply(m.phone, MSG.grande); return true; }
+  if (today >= limit) { log(`limite diário (${limit}) atingido`); await notice(m.phone, 'limite', MSG.limite(limit)); return true; }
+  if (m.media.size > MAX_INBOUND_MEDIA_BYTES) { log(`arquivo grande (${m.media.size} bytes)`); await reply(m.phone, MSG.grande); return true; }
 
   return enqueue(async () => {
     let file: Buffer;
     try { file = await m.media!.download(); } catch (e) { console.warn('[comprovantes] download falhou:', (e as Error).message); await reply(m.phone, MSG.erro); return true; }
-    if (file.length > MAX_INBOUND_MEDIA_BYTES) { await reply(m.phone, MSG.grande); return true; }
+    if (file.length > MAX_INBOUND_MEDIA_BYTES) { log(`arquivo grande (${file.length} bytes)`); await reply(m.phone, MSG.grande); return true; }
     const imageHash = createHash('sha256').update(file).digest('hex');
     const sameFile = await prisma.comprovanteLancamento.findFirst({ where: { userId: user.id, imageHash, status: { not: 'cancelado' } }, orderBy: { createdAt: 'asc' } });
-    if (sameFile) { await reply(m.phone, MSG.duplicado(ddmm(sameFile.createdAt))); return true; }
+    if (sameFile) { log('duplicado (mesma foto)'); await reply(m.phone, MSG.duplicado(ddmm(sameFile.createdAt))); return true; }
 
     let ex: Extraction;
     try { ex = await extractor().extract(file, m.media!.mime, spDate(now)); } catch (e) {
@@ -229,12 +260,12 @@ export async function handleReceiptMedia(m: InboundText, now = new Date()): Prom
       await reply(m.phone, MSG.erro);
       return true;
     }
-    if (!ex.ehComprovante || (ex.valorCents == null && !ex.estabelecimento)) { await reply(m.phone, MSG.ilegivel); return true; }
+    if (!ex.ehComprovante || (ex.valorCents == null && !ex.estabelecimento)) { log('não parece comprovante'); await reply(m.phone, MSG.ilegivel); return true; }
 
     const semanticKey = semanticKeyOf(ex.valorCents, ex.data, ex.estabelecimento);
     if (semanticKey) {
       const same = await prisma.comprovanteLancamento.findFirst({ where: { userId: user.id, semanticKey, status: { not: 'cancelado' } }, orderBy: { createdAt: 'asc' } });
-      if (same) { await reply(m.phone, MSG.duplicado(ddmm(same.createdAt))); return true; }
+      if (same) { log('duplicado (mesmo gasto)'); await reply(m.phone, MSG.duplicado(ddmm(same.createdAt))); return true; }
     }
     const data = {
       valorCents: ex.valorCents, data: ex.data, estabelecimento: ex.estabelecimento, descricao: ex.descricao,
@@ -249,6 +280,7 @@ export async function handleReceiptMedia(m: InboundText, now = new Date()): Prom
         ...(d.length ? { status: 'aguardando_confirmacao', expiresAt: new Date(now.getTime() + PENDING_TTL_MS) } : { status: 'confirmado', confirmedAt: now }),
       },
     });
+    log(`criado ${item.id} (${item.status})`);
     await audit('comprovante.recebido', { actorUserId: user.id, userId: user.id, meta: { id: item.id, status: item.status, phone: maskPhone(item.phone) } });
     await reply(m.phone, d.length ? msgConfirmar(item, d) : msgLancada(item));
     return true;
@@ -265,8 +297,9 @@ export async function handleReceiptReply(m: InboundText, now = new Date()): Prom
   const yes = isYes(m.text), no = isNo(m.text), undo = isUndo(m.text);
   const corr = !yes && !no && !undo ? parseCorrecao(m.text, spDate(now)) : null;
   if (!yes && !no && !undo && !corr) return false;
-  const user = await senderUser(m.phone);
-  if (!user) return false;
+  const who = await findSender(m.phone);
+  if (!who.user) { log(`resposta de ${last4(m.phone)} ignorada: ${who.reason}`); return false; }
+  const user = who.user;
 
   if (undo) {
     const last = await prisma.comprovanteLancamento.findFirst({

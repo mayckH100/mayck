@@ -2,6 +2,10 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.7.1**: comprovantes pelo WhatsApp mais confiáveis — o remetente é reconhecido também quando chega como LID
+(campos alternativos e mapa LID→PN do Baileys) e em mais formatos de número; quem manda foto sem ter permitido recebe a
+instrução (uma vez a cada 10 min); logs de diagnóstico `[wa-in]`/`[comprovantes]` sem conteúdo e com o número mascarado.
+
 **Versão 2.7.0**: despesas pela foto do comprovante mandada ao WhatsApp do Kofre — leitura com IA (Gemini), confirmação
 pelo WhatsApp quando há dúvida e importação automática no app (veja “Comprovantes pelo WhatsApp”).
 

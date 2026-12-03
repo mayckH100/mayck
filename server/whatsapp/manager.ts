@@ -96,13 +96,55 @@ async function waVersion(): Promise<WAVersion> {
 }
 
 // ---------- Utilidades de número ----------
-/** "5511912345678:12@s.whatsapp.net" → "5511912345678"; LID ou grupo → null. */
+/** "5511912345678:12@s.whatsapp.net" → "5511912345678"; LID ou grupo → null. 2.7.1: aceita também "@hosted" (PN hospedado). */
 export function jidToNumber(jid?: string | null): string | null {
   if (!jid) return null;
   const [user, server] = jid.split('@');
-  if (server !== 's.whatsapp.net' && server !== 'c.us') return null;
+  if (server !== 's.whatsapp.net' && server !== 'c.us' && server !== 'hosted') return null;
   const d = (user ?? '').split(':')[0];
   return /^\d{8,15}$/.test(d) ? d : null;
+}
+/** Tipo do JID (para os logs de diagnóstico; nunca o número). */
+export function jidKind(jid?: string | null): string {
+  const server = String(jid ?? '').split('@')[1] ?? '';
+  if (server === 's.whatsapp.net' || server === 'c.us') return 'pn';
+  if (server === 'lid') return 'lid';
+  if (server === 'hosted') return 'hosted';
+  if (server === 'hosted.lid') return 'hosted.lid';
+  return server ? `outro:${server}` : 'vazio';
+}
+const isLidJid = (jid?: string | null) => /@(hosted\.)?lid$/.test(String(jid ?? ''));
+/** Só os 4 últimos dígitos (logs de diagnóstico). */
+export const last4 = (digits: string | null | undefined) => { const d = String(digits ?? '').replace(/\D/g, ''); return d.length >= 4 ? `***${d.slice(-4)}` : '***'; };
+const inLog = (msg: string) => { if (!isTest()) console.info(`[wa-in] ${msg}`); };
+
+/**
+ * 2.7.1 — Número de quem mandou. No Baileys 7 (rc) o remetente pode vir como LID (@lid) e o número (PN) aparece em
+ * key.remoteJidAlt, key.senderPn, key.participantAlt ou key.participantPn — ou só no mapa LID→PN do signalRepository.
+ * Tenta todos, na ordem. Devolve o número e de onde ele veio (para o log).
+ */
+export async function resolveSenderPhone(sock: Pick<QrSocket, 'signalRepository'>, key: Record<string, unknown>): Promise<{ phone: string | null; via: string }> {
+  const str = (v: unknown) => (typeof v === 'string' && v ? v : null);
+  const remoteJid = str(key.remoteJid);
+  const cands: [string, string | null][] = [
+    ['remoteJid', remoteJid], ['remoteJidAlt', str(key.remoteJidAlt)], ['senderPn', str(key.senderPn)],
+    ['participantAlt', str(key.participantAlt)], ['participantPn', str(key.participantPn)], ['participant', str(key.participant)],
+  ];
+  for (const [via, jid] of cands) {
+    // senderPn às vezes chega só com os dígitos
+    const n = jidToNumber(jid) ?? (via === 'senderPn' && jid && /^\d{8,15}$/.test(jid) ? jid : null);
+    if (n) return { phone: n, via };
+  }
+  const lids = [remoteJid, str(key.participant), str(key.senderLid)].filter((j): j is string => isLidJid(j));
+  for (const lid of [...new Set(lids)]) {
+    const bare = lid.replace(/:\d+@/, '@');
+    for (const q of [...new Set([lid, bare])]) {
+      const pn = await Promise.resolve(sock.signalRepository?.lidMapping?.getPNForLID(q)).catch(() => null);
+      const n = jidToNumber(pn ?? null);
+      if (n) return { phone: n, via: 'lidMapping' };
+    }
+  }
+  return { phone: null, via: 'nenhum' };
 }
 /** +55 11 *****-5678 — número mascarado para logs e tela. */
 export function maskPhone(digits: string | null | undefined): string {
@@ -367,12 +409,15 @@ class QrManager {
     });
   }
 
-  /** Só texto de conversa individual, de quem não é o próprio número. */
+  /** Só texto curto ou foto/PDF de conversa individual, de quem não é o próprio número. 2.7.1: log em cada saída. */
   private async handleIncoming(sock: QrSocket, m: WAMessage) {
-    const key = m.key as (WAMessage['key'] & { remoteJidAlt?: string | null }) | undefined;
-    if (!key || key.fromMe || !this.onInbound) return;
+    const key = m.key as (WAMessage['key'] & Record<string, unknown>) | undefined;
+    if (!key) { inLog('ignorada: sem key'); return; }
+    if (key.fromMe) { inLog('ignorada: fromMe'); return; }
+    if (!this.onInbound) { inLog('ignorada: sem handler'); return; }
     const jid = key.remoteJid ?? '';
-    if (!jid || isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)) return;
+    if (!jid || isJidGroup(jid) || isJidBroadcast(jid) || isJidNewsletter(jid)) { inLog(`ignorada: grupo/lista/canal/status (${jidKind(jid)})`); return; }
+    if (!m.message) { inLog(`ignorada: sem conteúdo (stub ${m.messageStubType ?? '-'}${m.messageStubParameters?.length ? ` ${String(m.messageStubParameters[0]).slice(0, 60)}` : ''}; jid ${jidKind(jid)}) — provável falha ao decifrar`); return; }
     const msg = normalizeMessageContent(m.message) ?? m.message ?? {};
     const img = msg.imageMessage;
     const doc = msg.documentMessage ?? msg.documentWithCaptionMessage?.message?.documentMessage;
@@ -384,13 +429,16 @@ class QrManager {
     }
     const text = (msg.conversation ?? msg.extendedTextMessage?.text ?? (media ? img?.caption ?? doc?.caption : '') ?? '') || '';
     // "SAIR", a permissão (2.6.0) e as respostas dos comprovantes (2.7.0) são curtos: mensagens longas nem são olhadas.
-    if (!media && (!text || text.length > MAX_INBOUND_TEXT)) return;
-    let phone = jidToNumber(jid) ?? jidToNumber(key.remoteJidAlt);
-    if (!phone && jid.endsWith('@lid')) {
-      const pn = await sock.signalRepository?.lidMapping?.getPNForLID(jid).catch(() => null);
-      phone = jidToNumber(pn ?? null);
+    if (!media && (!text || text.length > MAX_INBOUND_TEXT)) {
+      inLog(`ignorada: ${text ? 'texto longo' : `sem foto/PDF nem texto (tipos: ${Object.keys(msg).filter((k) => k !== 'messageContextInfo').slice(0, 4).join(',') || '-'})`}`);
+      return;
     }
-    if (!phone) return;
+    const { phone, via } = await resolveSenderPhone(sock, key as Record<string, unknown>);
+    if (!phone) {
+      inLog(`ignorada: número não resolvido (jid ${jidKind(jid)}; remoteJidAlt ${key.remoteJidAlt ? jidKind(key.remoteJidAlt as string) : 'ausente'}; senderPn ${key.senderPn ? 'presente' : 'ausente'}; participantAlt ${key.participantAlt ? 'presente' : 'ausente'}; lidMapping ${sock.signalRepository?.lidMapping ? 'sem par' : 'indisponível'}; ${media ? media.kind : 'texto'})`);
+      return;
+    }
+    inLog(`recebida: ${media ? media.kind : 'texto'} de ${last4(phone)} (jid ${jidKind(jid)}, número via ${via})`);
     await this.onInbound({ phone, text: media ? text.slice(0, MAX_INBOUND_TEXT) : text, ...(media ? { media } : {}) });
   }
 

@@ -1,5 +1,25 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.7.1 — 03/12/2026
+
+Correção: fotos de comprovante sem resposta nenhuma.
+
+- **Diagnóstico**: logs `[wa-in]` em cada saída de `handleIncoming` (fromMe, grupo/lista/canal, sem conteúdo/stub de
+  decifração, sem foto/PDF ou texto longo, número não resolvido — com o tipo do JID e se havia `remoteJidAlt`/`senderPn`/
+  `participantAlt` — e número resolvido) e `[comprovantes]` na cadeia permissão/SAIR/comprovante (nenhuma conta vinculada
+  com o nº de formas tentadas, SAIR, sem assinatura, limite, arquivo grande, sem chave da IA, duplicado, criado). Nunca o
+  conteúdo; número só com os 4 últimos dígitos.
+- **Remetente** (`resolveSenderPhone`): tenta `remoteJid`, `key.remoteJidAlt`, `key.senderPn`, `key.participantAlt`,
+  `key.participantPn` e o mapa LID→PN (`signalRepository.lidMapping.getPNForLID`, com e sem o aparelho); aceita PN
+  `@hosted`.
+- **Conta** (`findSender`): variantes do número também sem o 55 (com/sem o 9) e, se nada bater, os 8 últimos dígitos entre
+  os números confirmados com permissão (só com um único resultado). Master (superadmin ou `SUPERADMIN_EMAILS`) sempre passa
+  na checagem de assinatura.
+- **Sem permissão**: foto/PDF de número não vinculado recebe, no máximo uma vez a cada 10 min, "Recebi sua foto! Para
+  lançar comprovantes pelo WhatsApp, abra o Minha Caixa Kofre > Mais > Alertas > Permitir no WhatsApp e envie a mensagem
+  com o código. Depois é só mandar a foto de novo." Quem pediu SAIR não recebe nada.
+- Testes: `server/__tests__/wa-inbound.test.ts`.
+
 ## 2.7.0 — 03/12/2026
 
 Despesas pela foto do comprovante enviada ao WhatsApp do Kofre (leitura com IA).
