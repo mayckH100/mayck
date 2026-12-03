@@ -662,3 +662,9 @@ Entradas antigas assinadas "Hark" podem ser de qualquer um. Se não souber qual 
 - Mercado Pago conta nova (transportemck): app "MCKBOT App" em produção, webhook de produção para /api/billing/mp/webhook (Pagamentos e Planos e assinaturas). Credencial e segredo guardados no cofre do Hark (fora do repositório).
 - Falta (aprovado pelo Mayck às 21:49, travado pelo limite diário de navegador do Hark): trocar MP_ACCESS_TOKEN no Render e o segredo do webhook no Master, juntos.
 - Testes: tests/unit 684 testes passaram; 31 arquivos não carregam no sandbox (z.config, ambiente local), igual antes da mudança.
+
+### Atualização 2026-12-03 13h — Leandro
+- Feito: 1.63.3 (f99e6b5) enviada ao GitHub (master). MP_ACCESS_TOKEN novo salvo no Render com "Save only" (sem deploy).
+- Não feito: segredo do webhook no Master (falta login do superadmin da MCK DESENVOLVIMENTO; o Hark não tem esse login salvo). Por isso o deploy da 1.63.3 NÃO foi feito; produção segue 1.63.1 (2d60d18) com o token antigo.
+- ATENÇÃO: o próximo deploy no Render (qualquer um) já sobe com o token novo. Antes de qualquer deploy, trocar o segredo do webhook no Master (cofre do Hark do Leandro), senão os pagamentos não confirmam.
+- Falta: Mayck passar o login do superadmin do Master → trocar segredo do webhook → Deploy latest commit → conferir /api/versao = 1.63.3 e Mercado Pago configurado no Master.
