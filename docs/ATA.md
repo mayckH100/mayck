@@ -656,3 +656,9 @@ Entradas antigas assinadas "Hark" podem ser de qualquer um. Se não souber qual 
 ## Atualização 2026-12-02 — Leandro: novo WhatsApp da MCK no site — v1.63.2
 - **Feito:** pedido do Mayck: número da empresa no site trocado de (11) 99319-5300 para (11) 95702-4428 em todas as páginas de /empresa (rodapé, botões wa.me, JSON-LD telephone, ajuda/contato), em `assets/site.js` (MCK_WHATSAPP_NUMERO) e em `scripts/site-profissional.py`. Testes de exemplo que usam o número antigo como JID não mudaram (são dados fictícios de teste).
 - **Falta:** se o Master › Configurações › Site oficial tiver WhatsApp preenchido com o número antigo, trocar lá também (o site.js usa esse valor quando existe).
+
+### Atualização 2026-12-02 22h — Leandro
+- 1.63.3: cobranças do MCKBOT passam a enviar "MCK DESENVOLVIMENTO" como nome na fatura do cartão (statement_descriptor), a pedido do Mayck. Lock alinhado com package.json.
+- Mercado Pago conta nova (transportemck): app "MCKBOT App" em produção, webhook de produção para /api/billing/mp/webhook (Pagamentos e Planos e assinaturas). Credencial e segredo guardados no cofre do Hark (fora do repositório).
+- Falta (aprovado pelo Mayck às 21:49, travado pelo limite diário de navegador do Hark): trocar MP_ACCESS_TOKEN no Render e o segredo do webhook no Master, juntos.
+- Testes: tests/unit 684 testes passaram; 31 arquivos não carregam no sandbox (z.config, ambiente local), igual antes da mudança.

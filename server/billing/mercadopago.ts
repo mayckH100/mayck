@@ -120,7 +120,7 @@ export async function createPreference(input: { orgId: string; product: PlanProd
     items: [{ id: `${input.product}-${input.cycle}`, title: input.title, quantity: 1, currency_id: 'BRL', unit_price: Math.round(input.amountCents) / 100 }],
     external_reference: input.reference ?? (input.product === 'ROTAS' ? buildRotasReference(input.orgId, 1, input.amountCents) : buildReference(input.orgId, input.product, input.cycle, input.coupon, input.introCents, input.promoCents)),
     notification_url: `${input.baseUrl}/api/billing/mp/webhook`,
-    statement_descriptor: 'MCKBOT',
+    statement_descriptor: 'MCK DESENVOLVIMENTO',
     back_urls: {
       success: `${input.baseUrl}${input.returnPath ?? '/'}?billing=success`,
       pending: `${input.baseUrl}${input.returnPath ?? '/'}?billing=pending`,

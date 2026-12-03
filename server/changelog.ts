@@ -21,6 +21,14 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.3',
+    data: '02/12/2026',
+    titulo: 'Nome MCK DESENVOLVIMENTO na fatura do cartão',
+    itens: [
+      'Nas assinaturas pagas com cartão, a fatura passa a mostrar MCK DESENVOLVIMENTO.',
+    ],
+  },
+  {
     versao: '1.63.2',
     data: '02/12/2026',
     titulo: 'Novo WhatsApp da MCK no site',
