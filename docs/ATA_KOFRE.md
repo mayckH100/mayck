@@ -4,7 +4,7 @@ Registro oficial do projeto, desde o primeiro dia. Serve para qualquer pessoa ou
 
 Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, cartões, endereço residencial ou dados de clientes aqui.
 
-Última atualização: 2026-12-03 (America/Sao_Paulo).
+Última atualização: 2026-12-03 00:45 (America/Sao_Paulo).
 
 ---
 
@@ -80,14 +80,14 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - 2.6.0: pop-up "Receber avisos no WhatsApp?" > o cliente toca em Permitir > abre o WhatsApp com o número do Kofre e um código > o cliente envia > o servidor vincula o número e responde confirmando.
 - Limitações: Render Free dorme e derruba a conexão até acordar; trocar `SESSION_SECRET` invalida a sessão (precisa parear de novo); comprovantes acima de 1,5 MB ficam só no aparelho.
 
-## 7. Comprovantes pelo WhatsApp (2.7.0, em construção)
+## 7. Comprovantes pelo WhatsApp (2.7.0, no ar desde 2026-12-03)
 
 Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, categoria e pagamento com nível de confiança > se tudo estiver seguro, lança e responde o resumo (DESFAZER cancela); se houver dúvida, pede SIM ou correção > duplicado (mesma imagem ou mesmo valor+data+estabelecimento) é recusado > como os dados ficam no aparelho, o servidor guarda numa caixa de entrada (`ComprovanteLancamento`) e o app importa ao abrir, com origem "Comprovante via WhatsApp".
 
 ## 8. Pendências
 
 1. Mayck comprar o chip e parear no Master (WhatsApp comum).
-2. Publicar 2.6.0 e 2.7.0 após os testes.
+2. Testar 2.6.0/2.7.0 com o chip pareado e comprovantes reais (leitura do Gemini não testada ao vivo).
 3. Separar o Kofre do MCKBOT no Render antes do dia ~15 (horas do plano grátis).
 4. Mayck testar as versões 2.2.4 a 2.5.0 e mandar prints.
 5. Play Store (oferecido, não feito).
@@ -108,9 +108,9 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.2.4 | 2026-12-01 | 42565a9 | Ver comprovante e Voltar para em aberto | no ar |
 | 2.3.0 | 2026-12-02 | 59bac25 | Conta recorrente mensal | no ar |
 | 2.4.0 | 2026-12-02 | cbb55d1 | Convite parceiro/família, contas compartilhadas | no ar |
-| 2.5.0 | 2026-12-02 | 1dbbbe9 | WhatsApp por QR/código no Master (Baileys) | **produção atual** |
-| 2.6.0 | 2026-12-03 | 548140c | Permissão do cliente para avisos no WhatsApp: pop-up + botão "Permitir no WhatsApp" (wa.me com código de 6 caracteres, 30 min), número ligado ao receber a mensagem; fluxo antigo em "Prefiro receber um código"; Master conta clientes com permissão | no GitHub (kofre), **sem deploy** |
-| 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | no GitHub (kofre), **sem deploy** |
+| 2.5.0 | 2026-12-02 | 1dbbbe9 | WhatsApp por QR/código no Master (Baileys) | no ar |
+| 2.6.0 | 2026-12-03 | 548140c | Permissão do cliente para avisos no WhatsApp: pop-up + botão "Permitir no WhatsApp" (wa.me com código de 6 caracteres, 30 min), número ligado ao receber a mensagem; fluxo antigo em "Prefiro receber um código"; Master conta clientes com permissão | no ar (junto com 2.7.0) |
+| 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | **produção atual** (deploy 2026-12-03 00:41, commit 0fcd666) |
 
 ## 10. Como retomar (checklist para outro Hark)
 
