@@ -10,6 +10,7 @@ import { brl, qtd, toCents, fromCents, toMil } from '../format';
 import { UNIDADES_CADASTRO, unidadeValida, unidadeLegivel, qtdUn, nomeUnidade, numeroQtd } from '../../../../server/erp/shared/unidade';
 import { descricaoEmbalagem } from '../../../../server/erp/shared/embalagem';
 import { LotesProduto } from '../estoque/lotes';
+import { LeitorCamera, cameraLeCodigo, sinal } from '../leitura/Leitor';
 import { imprimir } from '../impressao/cabecalho';
 import { htmlListaProdutos, htmlFichaProduto } from '../impressao/relatorios';
 
@@ -80,6 +81,7 @@ function ProdutoForm({ inicial, onClose, onSaved }: { inicial: any; onClose: () 
   const [senhaCusto, setSenhaCusto] = useState('');
   const { can } = useAuth();
   const [editarCodigo, setEditarCodigo] = useState(false);
+  const [camera, setCamera] = useState(false);
   // v1.33.0: campos travados depois do uso, com o porquê.
   const travas = useApi<any>(inicial.id ? `/erp/produtos/${inicial.id}/travas` : null, [inicial.id]).data ?? {};
   const unidadeRuim = inicial.id && !unidadeValida(inicial.unidade);
@@ -124,7 +126,12 @@ function ProdutoForm({ inicial, onClose, onSaved }: { inicial: any; onClose: () 
         {inicial.custoPorXml && toCents(f.custo || '0') !== (inicial.custoMedioCents ?? 0) && <Field label="Sua senha (para alterar o custo da nota)"><input type="password" autoComplete="current-password" value={senhaCusto} onChange={(e) => setSenhaCusto(e.target.value)} /></Field>}
         <Field label="Fornecedor padrão"><select value={f.fornecedor} onChange={set('fornecedor')}><option value="">—</option>{(fornecedores.data?.items ?? []).map((x: any) => <option key={x.id} value={x.id}>{x.fantasia || x.nome}</option>)}</select></Field>
         <Field label="NCM" hint="8 dígitos, obrigatório para nota fiscal"><input value={f.ncm} onChange={set('ncm')} /></Field>
-        <Field label="Código de barras (EAN)" hint="Deixe vazio para o sistema gerar"><input value={f.codigoBarras} onChange={set('codigoBarras')} placeholder="Gerado automaticamente" /></Field>
+        <Field label="Código de barras (EAN)" hint="Já tem código? Digite, bipe no leitor ou leia pela câmera. Vazio: o sistema gera">
+          <div className="row" style={{ gap: 6 }}>
+            <input value={f.codigoBarras} onChange={set('codigoBarras')} onKeyDown={(e) => { if (e.key === 'Enter') e.preventDefault(); }} placeholder="Gerado automaticamente" inputMode="numeric" maxLength={20} aria-label="Código de barras" />
+            {cameraLeCodigo() && <button type="button" className="btn sm ghost" onClick={() => setCamera(true)} title="Ler pela câmera">📷 Ler</button>}
+          </div>
+        </Field>
         <Field label="CEST"><input value={f.cest} onChange={set('cest')} /></Field>
         <Field label="Origem (SEFAZ)"><select value={f.origem} onChange={set('origem')}>{['0 Nacional', '1 Estrangeira (importação direta)', '2 Estrangeira (mercado interno)', '3 Nacional >40% importado', '4 Nacional (PPB)', '5 Nacional ≤40% importado', '6 Estrangeira sem similar (direta)', '7 Estrangeira sem similar (interno)', '8 Nacional >70% importado'].map((o, i) => <option key={i} value={i}>{o}</option>)}</select></Field>
       </div>
@@ -157,6 +164,7 @@ function ProdutoForm({ inicial, onClose, onSaved }: { inicial: any; onClose: () 
       {inicial.id && inicial.controlaValidade && <LotesValidade produtoId={inicial.id} unidade={f.unidade} />}
       <label className="row small"><input type="checkbox" checked={f.ativo} onChange={set('ativo')} /> Ativo (desmarque para arquivar: some das buscas de venda, mas o histórico fica)</label>
       <div className="row" style={{ justifyContent: 'flex-end', marginTop: 10 }}>{inicial.id && <button className="btn ghost" title="Imprime os dados salvos do produto" onClick={() => { const forn = (fornecedores.data?.items ?? []).find((x: any) => x.id === inicial.fornecedorPadraoId); imprimir(() => htmlFichaProduto(inicial, { custoTotalCents: custoTotal(inicial), fornecedor: forn ? (forn.fantasia || forn.nome) : '' })).catch(avisar); }}>🖨️ Imprimir ficha</button>}<button className="btn" onClick={onClose}>Cancelar</button><button className="btn primary" disabled={busy || f.nome.length < 2 || !unidadeValida(f.unidade) || !fatorOk} onClick={salvar}>Salvar</button></div>
+    {camera && <LeitorCamera continuo={false} dica="Aponte para o código de barras do produto" onClose={() => setCamera(false)} onLer={(c) => { sinal(true); setF((x: any) => ({ ...x, codigoBarras: c })); setCamera(false); }} />}
     </Modal>
   );
 }
