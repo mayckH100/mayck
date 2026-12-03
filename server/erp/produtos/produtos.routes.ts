@@ -27,6 +27,7 @@ export async function comEntradaXml(orgId: string, ids: string[]) {
   return new Set(r.map((m) => m.produtoId));
 }
 
+import { conferirCodigoBarras } from '../shared/codigoBarras.js';
 export const produtosRouter = Router();
 const admins = requireRole('OWNER', 'ADMIN');
 const opt = (max: number) => z.string().trim().max(max).nullish().transform((v) => (v ? v : null));
@@ -81,6 +82,18 @@ export function digitoEan13(doze: string) {
   const soma = doze.split('').reduce((a, c, i) => a + Number(c) * (i % 2 ? 3 : 1), 0);
   return String((10 - (soma % 10)) % 10);
 }
+/** v1.63.4: confere o código digitado ou lido (ver shared/codigoBarras). */
+function codigoInformado(codigo: string | null) {
+  const r = conferirCodigoBarras(codigo);
+  if (r.erro) throw badRequest(r.erro);
+  return r.codigo;
+}
+/** v1.63.4: o mesmo código de barras não pode estar em dois produtos da empresa. */
+export async function barrarCodigoRepetido(orgId: string, codigo: string | null, exceto?: string) {
+  if (!codigo) return;
+  const outro = await prisma.erpProduto.findFirst({ where: { orgId, codigoBarras: codigo, ...(exceto ? { NOT: { id: exceto } } : {}) }, select: { sku: true, nome: true } });
+  if (outro) throw badRequest(`Este código de barras já está no produto ${outro.sku} - ${outro.nome}`);
+}
 /** Código de barras interno (EAN-13 com prefixo 2, faixa de uso interno da GS1), único na empresa. */
 export async function gerarCodigoBarras(orgId: string): Promise<string> {
   for (let i = 0; i < 20; i++) {
@@ -95,7 +108,9 @@ produtosRouter.post('/', ah(async (req, res) => {
   const orgId = orgOf(req);
   const { sku, ...b } = produtoSchema.parse(req.body);
   if (sku && await prisma.erpProduto.findUnique({ where: { orgId_sku: { orgId, sku } } })) throw badRequest(`Código ${sku} já existe`);
-  const codigoBarras = b.codigoBarras || await gerarCodigoBarras(orgId);
+  const lido = codigoInformado(b.codigoBarras);
+  await barrarCodigoRepetido(orgId, lido);
+  const codigoBarras = lido || await gerarCodigoBarras(orgId);
   const { resultado: p, automatico } = await criarComSku(orgId, sku, (s) => prisma.erpProduto.create({ data: { orgId, ...b, sku: s, codigoBarras } }));
   await auditar(req, 'produto.criar', 'erp_produto', p.id, null, { sku: p.sku, nome: p.nome, codigoAutomatico: automatico });
   res.status(201).json(p);
@@ -267,7 +282,9 @@ produtosRouter.put('/:id', ah(async (req, res) => {
   if (b.unidade !== antes.unidade && travas.unidade) throw badRequest(travas.unidade);
   if (b.controlaLote !== antes.controlaLote && travas.controlaLote) throw badRequest('Não dá para mudar o controle de lote com saldo em estoque');
   // Código de barras: mantém o atual se o campo vier vazio; gera um interno se o produto ainda não tem.
-  const codigoBarras = b.codigoBarras || antes.codigoBarras || await gerarCodigoBarras(orgId);
+  const lido = codigoInformado(b.codigoBarras);
+  if (lido && lido !== antes.codigoBarras) await barrarCodigoRepetido(orgId, lido, antes.id);
+  const codigoBarras = lido || antes.codigoBarras || await gerarCodigoBarras(orgId);
   const mudouCusto = b.custoMedioCents !== undefined && b.custoMedioCents !== antes.custoMedioCents;
   const porXml = mudouCusto && (await comEntradaXml(orgId, [antes.id])).has(antes.id);
   if (porXml) {
