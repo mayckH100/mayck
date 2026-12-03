@@ -668,3 +668,11 @@ Entradas antigas assinadas "Hark" podem ser de qualquer um. Se não souber qual 
 - Não feito: segredo do webhook no Master (falta login do superadmin da MCK DESENVOLVIMENTO; o Hark não tem esse login salvo). Por isso o deploy da 1.63.3 NÃO foi feito; produção segue 1.63.1 (2d60d18) com o token antigo.
 - ATENÇÃO: o próximo deploy no Render (qualquer um) já sobe com o token novo. Antes de qualquer deploy, trocar o segredo do webhook no Master (cofre do Hark do Leandro), senão os pagamentos não confirmam.
 - Falta: Mayck passar o login do superadmin do Master → trocar segredo do webhook → Deploy latest commit → conferir /api/versao = 1.63.3 e Mercado Pago configurado no Master.
+
+### 2026-12-03 14:05 BRT — 1.63.4: código de barras do produto (Leandro/Hark)
+- Pedido do Mayck: cliente cadastra o produto com o código de barras que já vem na embalagem, sem digitar número a número; quem não tem, o sistema gera.
+- Já existia: campo Código de barras grava o informado; vazio gera EAN-13 interno (prefixo 2), único na empresa.
+- Novo: botão "📷 Ler" no cadastro (câmera, leitor nativo do navegador; Chrome Android sim, iPhone não). Conferência do dígito de EAN-8/UPC-A/EAN-13/GTIN-14 (`server/erp/shared/codigoBarras.ts`). Código repetido em outro produto é recusado com o nome do produto. Sem migração.
+- Testes: `tests/unit/erp-codigo-barras.test.ts` 4/4; typecheck web ok, sem erro nos arquivos alterados. Suíte completa não rodada (economia de créditos, pedido do Mayck).
+- Enviado com [skip render]: SEM deploy, porque o MP_ACCESS_TOKEN novo já está salvo no Render e o segredo do webhook no Master ainda não foi trocado. Sobe junto no deploy da 1.63.3.
+- Falta: importação por planilha/XML ainda não barra código repetido.
