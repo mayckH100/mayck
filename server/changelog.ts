@@ -21,6 +21,14 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.63.6',
+    data: '04/12/2026',
+    titulo: 'Contato errado tratado com educação',
+    itens: [
+      'Quando alguém responde que é número errado ou que não é a pessoa procurada, a IA pede desculpa pelo engano, agradece o aviso e para de enviar mensagens para esse número.',
+    ],
+  },
+  {
     versao: '1.63.5',
     data: '03/12/2026',
     titulo: 'IA responde no formato certo: áudio ou texto',
