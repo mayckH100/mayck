@@ -676,3 +676,12 @@ Entradas antigas assinadas "Hark" podem ser de qualquer um. Se não souber qual 
 - Testes: `tests/unit/erp-codigo-barras.test.ts` 4/4; typecheck web ok, sem erro nos arquivos alterados. Suíte completa não rodada (economia de créditos, pedido do Mayck).
 - Enviado com [skip render]: SEM deploy, porque o MP_ACCESS_TOKEN novo já está salvo no Render e o segredo do webhook no Master ainda não foi trocado. Sobe junto no deploy da 1.63.3.
 - Falta: importação por planilha/XML ainda não barra código repetido.
+
+### 2026-12-03 14:21 BRT — Produção 1.63.4 + Mercado Pago conta nova (Leandro/Hark)
+- Segredo do webhook trocado no Master (login do Mayck). Deploy manual 0b00848 Live às 14:21; /api/versao 1.63.4. Cobranças novas do MCKBOT e do Kofre vão para a conta transportemck; assinaturas antigas seguem na cf123456.
+
+### 2026-12-04 13:30 BRT — 1.63.6: resposta para contato errado (Leandro/Hark)
+- Continuação de outra conta Hark (cota mensal acabou; o código dela para "contato errado" não chegou ao GitHub, refeito aqui).
+- `server/mckmensagem/contatoErrado.ts` (`isContatoErrado`, `TEXTO_CONTATO_ERRADO`): "número errado", "não sou eu", "foi engano", "não conheço" etc. Na qualificação (SDR com IA / campanhas), antes da IA: responde "Ah, entendi! Desculpe o engano, e agradeço por avisar 😊", marca opt-out, lead DESCARTADO, nota no Inbox. Sem gastar IA. Prompt padrão também orienta a IA nesse caso.
+- Testes: `tests/unit/contato-errado.test.ts` 2/2. Suíte completa não rodada (economia de créditos).
+- Falta (pedido do Mayck): SDR da MCK DESENVOLVIMENTO com 8 cadências desligadas, sem envio há 30 dias, 1 lead esperando aprovação desde 08/11. Ajustar ao formato das campanhas novas e reagendar; rodízio de 35 min entre 2 números quando o segundo for conectado em Canais.
