@@ -1,3 +1,4 @@
+import { isContatoErrado, TEXTO_CONTATO_ERRADO } from './contatoErrado.js';
 import { verificarEnvioEmMassa } from '../whatsapp/protecao/service.js';
 import { prisma } from '../db.js';
 import { mckQuotaStatus, MCK_QUOTA_REASON } from '../ai/mckQuota.js';
@@ -66,13 +67,13 @@ export const DEFAULT_PROMPT_TEMPLATE = [
   '- POSITIVO: demonstra interesse ("quero", "sim", "quanto custa", "pode mandar", pergunta como contratar ou agendar).',
   '- NEGATIVO: recusa agora ("não", "agora não", "sem dinheiro", "já tenho", "depois eu vejo", "não tenho interesse").',
   '- DUVIDA: faz uma pergunta ou comentário sem decidir (sobre o produto, condições, prazos, como funciona).',
-  '- SAIR: pede para não receber mais mensagens, reclama do contato ou pede para ser removido.',
+  '- SAIR: pede para não receber mais mensagens, reclama do contato ou pede para ser removido. Também é SAIR quem diz que é número ou pessoa errada ("número errado", "não sou eu", "não conheço").',
   '',
   'COMO RESPONDER EM CADA CASO:',
   '- POSITIVO: comemore com naturalidade, confirme o interesse e apresente o próximo passo. Faça no máximo uma pergunta simples para avançar.',
   '- NEGATIVO: agradeça e respeite a decisão, sem insistir nem pressionar. Diga que fica à disposição. Nunca mencione que vai mandar outra mensagem.',
   '- DUVIDA: responda a dúvida usando a BASE e termine convidando para o próximo passo.',
-  '- SAIR: peça desculpas pelo incômodo em uma frase e confirme que não vai mais enviar mensagens.',
+  '- SAIR: peça desculpas pelo incômodo em uma frase e confirme que não vai mais enviar mensagens. Se for número errado, só peça desculpa pelo engano e agradeça o aviso, sem oferecer nada.',
   '- Ao falar do próximo passo, use exatamente as condições escritas acima (duração, quantidade, valores). Não troque nem misture números.',
   '- Use valores e regras exatamente como aparecem nas informações da empresa ou na BASE. Se não souber, diga que vai confirmar. Nunca invente preço.',
 ].join('\n');
@@ -110,6 +111,8 @@ export function buildQualifyPrompt(s: Pick<LeadAiSettings, 'instructions' | 'off
 }
 
 const INTENTS: Intent[] = ['POSITIVO', 'NEGATIVO', 'DUVIDA', 'SAIR'];
+
+export { isContatoErrado, TEXTO_CONTATO_ERRADO } from './contatoErrado.js';
 
 /** Lê o JSON da IA de forma tolerante (cercas de código, texto em volta). */
 export function parseQualifyOutput(raw: string): { intencao: Intent; resposta: string; resumo: string } | null {
@@ -218,6 +221,17 @@ export async function qualifyLeadInbound(conv: Conversation, contact: Contact, t
       return true;
     }
     if (leadIrritado(text, detectIntent(text).sentimento)) await avisarEquipe(conv.orgId, conv.id, adv.sdrLeadId, 'lead irritado', resumoHandoff(adv.contexto, 'lead irritado', text));
+  }
+
+  // v1.63.6: número/pessoa errada → desculpa curta e opt-out, sem IA e sem oferta.
+  if (isContatoErrado(text)) {
+    const { onLeadOptOut } = await import('./hooks.js');
+    await sendOutbound({ conversation: conv, contact, payload: { type: 'text', text: TEXTO_CONTATO_ERRADO }, sender: 'ai', product: 'MCKMENSAGEM' } as any);
+    await prisma.contact.update({ where: { id: contact.id }, data: { optOut: true } });
+    await onLeadOptOut(conv.orgId, contact, new Date());
+    await prisma.lead.update({ where: { id: lead.id }, data: { status: 'DESCARTADO', lastIntent: 'SAIR', nextAttemptAt: null } });
+    await note(conv, 'Contato errado: a pessoa disse que não é quem procuramos. Pedimos desculpa e não enviaremos mais mensagens.');
+    return true;
   }
 
   let r: QualifyResult;
