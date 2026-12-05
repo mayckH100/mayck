@@ -10,6 +10,9 @@ import { InstallButton } from '../components/InstallButton';
 import { addIncomeType, deleteIncomeType, FALLBACK_TYPE, renameIncomeType } from '../lib/incomeTypes';
 import type { IncomeType } from '../lib/db';
 import { currentGroup } from '../lib/shared';
+import { useEffect } from 'react';
+import { ApiError } from '../lib/api';
+import { apagarDaNuvem, nuvemInfo, restaurarDaNuvem, salvarNaNuvem, setAutoNuvem, type NuvemInfo } from '../lib/nuvem';
 
 export function More({ onComingSoon, onProfile, onAlerts, onShare }: { onComingSoon: () => void; onProfile: () => void; onAlerts: () => void; onShare: () => void }) {
   const fileRef = useRef<HTMLInputElement>(null);
@@ -63,9 +66,11 @@ export function More({ onComingSoon, onProfile, onAlerts, onShare }: { onComingS
         <ListRow icon="👥" title="Compartilhar com parceiro/família" subtitle="Convide quem divide as contas com você: cada um vê e lança no mesmo controle" onClick={onShare} />
       </div>
 
+      <NuvemCard />
+
       <div className="card">
-        <h3 className="card-title">Backup dos seus dados</h3>
-        <p className="muted">Seus dados ficam só neste aparelho. Faça backup antes de trocar de celular ou limpar o navegador. O arquivo inclui os comprovantes.</p>
+        <h3 className="card-title">Backup em arquivo</h3>
+        <p className="muted">Sem a nuvem, seus dados ficam só neste aparelho. Faça backup antes de trocar de celular ou limpar o navegador. O arquivo inclui os comprovantes.</p>
         <div className="row gap wrap">
           <button className="btn primary" disabled={busy} onClick={doExport}>⬇ Exportar backup</button>
           <button className="btn outline" disabled={busy} onClick={() => fileRef.current?.click()}>⬆ Importar backup</button>
@@ -85,14 +90,14 @@ export function More({ onComingSoon, onProfile, onAlerts, onShare }: { onComingS
       </div>
 
       <div className="list-group">
-        <ListRow icon="🚀" tone="highlight" title="Em breve" subtitle="Seus dados na nuvem, boletos automáticos (DDA / Open Finance) e pendências no CPF" onClick={onComingSoon} />
+        <ListRow icon="🚀" tone="highlight" title="Em breve" subtitle="Boletos automáticos (DDA / Open Finance) e pendências no CPF" onClick={onComingSoon} />
       </div>
 
       <InstallButton variant="row" />
 
       <div className="card about">
         <h3 className="card-title">Sobre</h3>
-        <p className="muted small">Minha Caixa Kofre (MCK) · versão {APP_VERSION}. Funciona offline e seus dados financeiros ficam neste aparelho. A conta (nome, e-mail, celular e assinatura) fica no nosso servidor; os dados mínimos das contas só vão para lá se você ligar os Alertas. Para instalar no Android: menu do Chrome → “Instalar app” ou “Adicionar à tela inicial”.</p>
+        <p className="muted small">Minha Caixa Kofre (MCK) · versão {APP_VERSION}. Funciona offline e seus dados financeiros ficam neste aparelho (e, se você ligar, numa cópia cifrada na sua conta). A conta (nome, e-mail, celular e assinatura) fica no nosso servidor; os dados mínimos das contas só vão para lá se você ligar os Alertas. Para instalar no Android: menu do Chrome → “Instalar app” ou “Adicionar à tela inicial”.</p>
       </div>
     </section>
   );
@@ -114,8 +119,6 @@ export function ComingSoon({ onBack }: { onBack: () => void }) {
           <li>✅ Perfil com foto, troca de senha e limite de gastos (geral e por categoria).</li>
         </ul>
         <p className="kicker">EM BREVE</p>
-        <h3>☁️ Seus dados na nuvem</h3>
-        <p>Hoje os dados financeiros ficam só no aparelho (com backup em arquivo). Em uma próxima versão, você poderá guardá-los com segurança na sua conta e usar em mais de um aparelho.</p>
         <h3>📥 Consulta automática de boletos (DDA / Open Finance)</h3>
         <p>
           O DDA (Débito Direto Autorizado) mostra todos os boletos emitidos no seu CPF. Com o Open Finance, você poderá autorizar,
@@ -124,7 +127,7 @@ export function ComingSoon({ onBack }: { onBack: () => void }) {
         <h3>🔍 Pendências no CPF</h3>
         <p>Consulta de dívidas e pendências registradas no seu CPF, para você saber o que precisa regularizar e incluir no seu planejamento.</p>
         <p className="muted small">
-          Estas três funções ainda não estão disponíveis: nenhum dado é consultado. As consultas exigem parceiros autorizados pelo Banco Central.
+          Estas duas funções ainda não estão disponíveis: nenhum dado é consultado. As consultas exigem parceiros autorizados pelo Banco Central.
           Até lá, use a leitura de boleto (linha digitável, câmera ou PDF).
         </p>
       </div>
@@ -209,5 +212,60 @@ function RenameType({ type, onClose }: { type: IncomeType; onClose: () => void }
       </Field>
       {error && <p className="error">{error}</p>}
     </Modal>
+  );
+}
+
+const fmtMb = (b: number) => (b / 1024 / 1024 < 0.1 ? `${Math.max(1, Math.round(b / 1024))} KB` : `${(b / 1024 / 1024).toFixed(1).replace('.', ',')} MB`);
+
+/** 2.8.0 — Seus dados na nuvem: cópia cifrada na conta, para trocar de celular e usar em mais de um aparelho. */
+function NuvemCard() {
+  const auto = useLiveQuery(() => getSetting('nuvemAuto', false), []);
+  const conflito = useLiveQuery(() => getSetting('nuvemConflito', false), []);
+  const [info, setInfo] = useState<NuvemInfo | null>(null);
+  const [erro, setErro] = useState('');
+  const [busy, setBusy] = useState(false);
+  const load = () => nuvemInfo().then((i) => { setInfo(i); setErro(''); }).catch((e) => setErro(e instanceof ApiError && e.offline ? 'Sem internet: a nuvem aparece quando você estiver on-line.' : 'Não foi possível consultar a nuvem agora.'));
+  useEffect(() => { void load(); const f = () => void load(); window.addEventListener('kofre:nuvem', f); return () => window.removeEventListener('kofre:nuvem', f); }, []);
+
+  const run = async (fn: () => Promise<unknown>, ok: string) => {
+    setBusy(true);
+    try { await fn(); toast(ok); } catch (e: any) {
+      if (e instanceof ApiError && e.status === 409) alert('Outro aparelho salvou dados mais novos na nuvem. Escolha abaixo qual cópia vale.');
+      else alert(e?.message || 'Falha. Tente de novo.');
+    } finally { setBusy(false); void load(); }
+  };
+  const ligar = () => { if (info?.exists && !confirm2()) return; void run(async () => { await salvarNaNuvem(info?.exists ?? false); await setAutoNuvem(true); }, 'Nuvem ligada: suas mudanças serão salvas automaticamente.'); };
+  const confirm2 = () => confirm('Já existe uma cópia na nuvem. Ligar aqui vai SUBSTITUIR a cópia da nuvem pelos dados deste aparelho. Se quiser os dados da nuvem, use "Restaurar neste aparelho". Continuar?');
+  const restaurar = () => { if (confirm('Restaurar vai SUBSTITUIR todos os dados deste aparelho pela cópia da nuvem. Continuar?')) void run(restaurarDaNuvem, 'Dados da nuvem restaurados neste aparelho.'); };
+  const manterEste = () => { if (confirm('Manter os dados DESTE aparelho e substituir a cópia da nuvem?')) void run(() => salvarNaNuvem(true), 'Cópia da nuvem atualizada com este aparelho.'); };
+  const apagar = () => { if (confirm('Apagar a cópia da nuvem? Os dados deste aparelho continuam aqui.')) void run(apagarDaNuvem, 'Cópia da nuvem apagada.'); };
+
+  return (
+    <div className="card">
+      <h3 className="card-title">☁️ Seus dados na nuvem</h3>
+      <p className="muted">Guarde uma cópia cifrada na sua conta (com os comprovantes) para trocar de celular sem perder nada e usar em mais de um aparelho.</p>
+      {erro && <p className="muted small">{erro}</p>}
+      {info && (
+        <p className="small">{info.exists ? `Última cópia: ${info.updatedAt ? new Date(info.updatedAt).toLocaleString('pt-BR') : ''}${info.deviceName ? ` · ${info.deviceName}` : ''} · ${fmtMb(info.sizeBytes)}` : 'Nenhuma cópia na nuvem ainda.'}</p>
+      )}
+      {conflito && (
+        <div className="alert warn small">
+          <p>Outro aparelho salvou dados mais novos. O envio automático está pausado até você escolher.</p>
+          <div className="row gap wrap">
+            <button className="btn primary" disabled={busy} onClick={restaurar}>Usar os da nuvem</button>
+            <button className="btn outline" disabled={busy} onClick={manterEste}>Manter os deste aparelho</button>
+          </div>
+        </div>
+      )}
+      <label className="switch-row">
+        <span>Salvar automaticamente na nuvem</span>
+        <input type="checkbox" checked={!!auto} disabled={busy || !info} onChange={() => (auto ? void setAutoNuvem(false) : void ligar())} />
+      </label>
+      <div className="row gap wrap">
+        <button className="btn outline" disabled={busy || !info} onClick={() => run(() => salvarNaNuvem(), 'Cópia salva na nuvem.')}>⬆ Salvar agora</button>
+        {info?.exists && <button className="btn outline" disabled={busy} onClick={restaurar}>⬇ Restaurar neste aparelho</button>}
+        {info?.exists && <button className="btn link" disabled={busy} onClick={apagar}>Apagar da nuvem</button>}
+      </div>
+    </div>
   );
 }
