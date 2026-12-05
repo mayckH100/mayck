@@ -1,5 +1,19 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.8.0 — 05/12/2026
+
+Seus dados na nuvem.
+
+- **Servidor**: tabela `DadosNuvem` (migração `0008_dados_nuvem`), uma cópia por usuário com o mesmo JSON do backup em
+  arquivo, compactada (gzip) e cifrada (AES-256-GCM, chave HKDF `dados-nuvem` do segredo de sessão). Rotas `/api/nuvem`
+  (GET info, GET /dados, PUT com `baseRev` e 409 em conflito, DELETE), com login e assinatura ativa; limite de 20 MB.
+- **App**: cartão "Seus dados na nuvem" em Mais (salvar automaticamente, salvar agora, restaurar, apagar, escolha em
+  conflito); envio automático 20 s depois das mudanças; num aparelho vazio, oferece restaurar ao entrar.
+- Tela "Em breve" passa a listar só DDA/Open Finance e pendências no CPF.
+- **Alertas em resumo único**: quando a mesma rodada tem mais de um aviso, vai uma mensagem no WhatsApp (e um e-mail)
+  organizada em seções (vencem hoje, vencem por data com subtotal, total a pagar, boletos novos, limite de gastos).
+  Idempotência continua por item (`AlertLog`). Pela Cloud API (modelos da Meta) segue um modelo por aviso.
+
 ## 2.7.1 — 03/12/2026
 
 Correção: fotos de comprovante sem resposta nenhuma.
