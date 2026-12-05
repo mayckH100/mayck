@@ -474,3 +474,18 @@ model ComprovanteLancamento {
   @@index([userId, imageHash])
   @@index([userId, semanticKey])
 }
+
+/// 2.8.0 — Seus dados na nuvem: cópia completa dos dados do aparelho (o mesmo conteúdo do backup em arquivo),
+/// compactada (gzip) e cifrada (AES-256-GCM, chave derivada do segredo de sessão). Uma cópia por usuário.
+/// rev sobe a cada gravação: o app manda a rev que conhece e o servidor recusa (409) se outro aparelho gravou antes.
+model DadosNuvem {
+  userId     String   @id
+  rev        Int      @default(1)
+  /// v1:<iv>:<tag>:<dados> (gzip do JSON do backup, em base64, cifrado).
+  payload    String
+  /// Tamanho do JSON original, em bytes.
+  sizeBytes  Int
+  deviceName String?
+  createdAt  DateTime @default(now())
+  updatedAt  DateTime @updatedAt
+}
