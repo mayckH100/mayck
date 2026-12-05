@@ -43,7 +43,7 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **Exceção:** quando o dono liga o compartilhamento (2.4.0), as contas do grupo ficam no servidor (tabela `SharedRecord`, sincronização "a última gravação vence", com lápides).
 - **Servidor:** Node + Express + Prisma (Postgres em produção, SQLite nos testes; `prisma/sqlite/schema.prisma` é gerado por `scripts/sqlite-schema.mjs`).
 - **Servidor guarda:** usuários, login, assinatura, painel Master, alertas, sessão do WhatsApp (cifrada AES-256-GCM, chave HKDF do `SESSION_SECRET`), grupos compartilhados.
-- **Migrações:** 0001 init · 0002 … · 0003_master · 0004 compartilhamento · 0005_whatsapp_qr · 0006 opt-in WhatsApp (2.6.0) · 0007 comprovantes (2.7.0).
+- **Migrações:** 0001 init · 0002 … · 0003_master · 0004 compartilhamento · 0005_whatsapp_qr · 0006 opt-in WhatsApp (2.6.0) · 0007 comprovantes (2.7.0) · 0008 dados na nuvem (2.8.0).
 - **Pastas-chave:** `server/whatsapp/*` (manager, optout), `server/alertas/*`, `server/master/*`, `src/pages/*` (Alertas, Master…), `src/lib/changelog.ts`, `src/lib/folha/tabelas.ts`.
 - **Onde fica a versão (atualizar tudo junto):** `package.json`, `src/lib/changelog.ts` (APP_VERSION + entrada), `CHANGELOG.md`, `server/lib/versao.ts`, `server/__tests__/auth.test.ts`, `src/lib/__tests__/changelog.test.ts`, `README.md`.
 
@@ -110,7 +110,9 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.4.0 | 2026-12-02 | cbb55d1 | Convite parceiro/família, contas compartilhadas | no ar |
 | 2.5.0 | 2026-12-02 | 1dbbbe9 | WhatsApp por QR/código no Master (Baileys) | no ar |
 | 2.6.0 | 2026-12-03 | 548140c | Permissão do cliente para avisos no WhatsApp: pop-up + botão "Permitir no WhatsApp" (wa.me com código de 6 caracteres, 30 min), número ligado ao receber a mensagem; fluxo antigo em "Prefiro receber um código"; Master conta clientes com permissão | no ar (junto com 2.7.0) |
-| 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | **produção atual** (deploy 2026-12-03 00:41, commit 0fcd666) |
+| 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | no ar 2026-12-03 00:41 |
+| 2.7.1 | 2026-12-03 | 3660bfe | Remetente por LID, variantes de número, logs [wa-in]/[comprovantes], instrução para foto sem permissão | **produção atual** (deploy 2026-12-03 01:27, dep-dc8euas9v7es73900pe0; testes 218/218) |
+| 2.8.0 | 2026-12-05 | (este) | Seus dados na nuvem: tabela `DadosNuvem` (migração 0008), `/api/nuvem` (cópia gzip + AES-256-GCM, rev/409, 20 MB, assinatura ativa), cartão em Mais, salvar automático, restaurar em aparelho novo, escolha em conflito. Pedido do Mayck 2026-12-05 05:00 | commit; **deploy aguardando OK** (cria tabela); testes 220/220 |
 
 ## 10. Como retomar (checklist para outro Hark)
 
