@@ -5,7 +5,7 @@ import { prisma } from '../db.js';
 import { outbox } from '../lib/mailer.js';
 import { phoneOutbox } from '../lib/phone.js';
 import { setWaFetch } from '../lib/whatsapp.js';
-import { processUser, spDate, tickAlerts, daysBetween } from '../alertas/service.js';
+import { processUser, spDate, tickAlerts, daysBetween, digest, alertText } from '../alertas/service.js';
 import { signup } from './helpers.js';
 
 const app = createApp({ staticDir: null });
@@ -107,6 +107,8 @@ describe('avisos', () => {
         { localId: '1:4', billLocalId: '1', description: 'Longe', amountCents: 5000, dueDate: plus(9), paid: false },
       ],
     }));
+    // a sincronização já dispara os avisos fora do horário de silêncio (hora real); zera para medir só a rodada abaixo
+    await prisma.alertLog.deleteMany({ where: { userId: u.me.user.id } });
     outbox.length = 0; waSent = [];
     const r1 = await processUser(u.me.user.id, NOON);
     const logs = await prisma.alertLog.findMany({ where: { userId: u.me.user.id } });
@@ -123,7 +125,13 @@ describe('avisos', () => {
     expect(tpl.template.language.code).toBe('pt_BR');
     expect(tpl.template.components[0].parameters.map((p: any) => p.text)).toEqual(['Pessoa', 'Internet', 'R$ 99,90', plus(3).split('-').reverse().join('/'), 'em 3 dias']);
     expect(waSent.some((b) => b.template.name === 'kofre_conta_vence_hoje')).toBe(true);
-    expect(outbox.filter((m) => m.kind === 'alerta').map((m) => m.subject).join('|')).toMatch(/Vence hoje: Água/);
+    // 2.8.0: os dois avisos vão num e-mail só (resumo), com as duas contas e o total
+    const mails = outbox.filter((m) => m.kind === 'alerta');
+    expect(mails).toHaveLength(1);
+    expect(mails[0].subject).toBe('Resumo do Kofre: 2 contas para pagar');
+    expect(mails[0].text).toMatch(/Água/);
+    expect(mails[0].text).toMatch(/Internet/);
+    expect(mails[0].text).toMatch(/Total a pagar: R\$\s?149,90/);
   });
 
   it('dias antes configurável e "no dia" desligável; só e-mail quando WhatsApp não conectado', async () => {
@@ -173,7 +181,7 @@ describe('avisos', () => {
     await processUser(u.me.user.id, NOON);
     logs = await prisma.alertLog.findMany({ where: { userId: u.me.user.id }, orderBy: { createdAt: 'asc' } });
     expect(logs.map((l) => `${l.type}:${l.refId.split(':').slice(0, -1).join(':')}`).sort()).toEqual(['LIMITE_100:cat:Mercado', 'LIMITE_100:geral', 'LIMITE_80:geral']);
-    expect(outbox.some((m) => /Limite de gastos geral ultrapassado/.test(m.subject))).toBe(true);
+    expect(outbox.some((m) => /Limite de gastos geral ultrapassado/.test(m.subject + m.text))).toBe(true);
     const v = await u.c.get('/api/alertas');
     expect(v.body.spent.cents).toBe(120000);
     expect(v.body.limits).toEqual({ monthlyCents: 100000, byCategory: { Mercado: 20000 } });
@@ -195,6 +203,21 @@ describe('avisos', () => {
     const t = await tickAlerts(NOON);
     expect(t.usuarios).toBeGreaterThan(0);
     expect(await prisma.alertLog.count({ where: { userId: u.me.user.id, type: 'VENCE_HOJE' } })).toBe(1);
+  });
+
+  it('2.8.0: várias contas no mesmo dia viram UM resumo no WhatsApp', () => {
+    const mk = (desc: string, cents: number, due: string, days: number, type: any = 'VENCE_EM_BREVE') =>
+      ({ type, refId: desc, day: '2026-12-05', subject: '', title: '', lines: [], template: { name: '', params: [] }, item: { desc, cents, due, days } });
+    const d = digest([mk('Internet', 10000, '2026-12-20', 15), mk('Balé', 10000, '2026-12-20', 15), mk('Luz', 5000, '2026-12-05', 0, 'VENCE_HOJE'), mk('Água', 2800, '2026-12-08', 3)] as any, 'Mayck Silva', '2026-12-05');
+    expect(d.subject).toBe('Resumo do Kofre: 4 contas para pagar');
+    expect(d.total).toBe(27800);
+    const txt = alertText(d);
+    expect(txt.match(/Minha Caixa Kofre/g)).toHaveLength(1);
+    expect(txt.match(/Responda SAIR/g)).toHaveLength(1);
+    expect(txt.indexOf('Vencem hoje')).toBeLessThan(txt.indexOf('em 3 dias, em 08/12/2026'));
+    expect(txt.indexOf('08/12/2026')).toBeLessThan(txt.indexOf('em 15 dias, em 20/12/2026'));
+    expect(txt).toMatch(/Subtotal: \*R\$\s?200,00\*/);
+    expect(txt).toMatch(/Total a pagar: R\$\s?278,00/);
   });
 
   it('utilitário de datas', () => {
