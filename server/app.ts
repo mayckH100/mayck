@@ -20,6 +20,7 @@ import { handleOptOutMessage } from './whatsapp/optout.js';
 import { handleOptInMessage } from './whatsapp/optin.js';
 import { handleReceiptMedia, handleReceiptReply } from './comprovantes/service.js';
 import { comprovantesRouter } from './comprovantes/routes.js';
+import { nuvemRouter } from './nuvem/routes.js';
 
 /**
  * Um único Web Service: API em /api e o build do app (dist/) servido na raiz, com fallback para o index.html.
@@ -61,6 +62,8 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
 
   // 2.4.0: a sincronização do compartilhamento leva comprovantes (até ~1,5 MB cada, em base64): limite próprio maior.
   app.use('/api/compartilhado/sync', express.json({ limit: '8mb' }));
+  // 2.8.0: cópia completa dos dados na nuvem (com comprovantes): até 20 MB.
+  app.use('/api/nuvem', express.json({ limit: '21mb' }));
   app.use('/api', express.json({ limit: '1mb' }), cookieParser(), loadSession, csrfProtection);
   app.use('/api/public', publicRouter);
   app.use('/api/auth', authRouter);
@@ -71,6 +74,7 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   app.use('/api/novidades', novidadesRouter);
   app.use('/api/compartilhado', compartilhadoRouter);
   app.use('/api/comprovantes', comprovantesRouter);
+  app.use('/api/nuvem', nuvemRouter);
   // Rotas de dados do app (reservado para versões com sincronização): exigem assinatura ativa (402 se vencida).
   app.get('/api/app/acesso', requireAuth, requireActiveSubscription, (_req, res) => { res.json({ ok: true }); });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));
