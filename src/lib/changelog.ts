@@ -2,10 +2,21 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.7.1';
+export const APP_VERSION = '2.8.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.8.0',
+    data: '2026-12-05',
+    titulo: 'Seus dados na nuvem',
+    itens: [
+      'Agora você pode guardar uma cópia cifrada dos seus dados na sua conta, com os comprovantes: Mais > Seus dados na nuvem.',
+      'Ligue "Salvar automaticamente" e cada mudança vai para a nuvem sozinha. Trocou de celular? Entre na sua conta e o Kofre oferece restaurar tudo.',
+      'Usando em dois aparelhos, se um salvar antes do outro o Kofre pausa e pergunta qual cópia vale, sem apagar nada sem você escolher.',
+      'Avisos de contas agora chegam num resumo só: em vez de uma mensagem por conta, uma mensagem organizada por data de vencimento, com o total a pagar.',
+    ],
+  },
   {
     versao: '2.7.1',
     data: '2026-12-03',
