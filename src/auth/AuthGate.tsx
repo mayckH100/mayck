@@ -3,6 +3,7 @@ import { ApiError, get, post } from '../lib/api';
 import { clearSession, loadCached, offlineDecision, saveSession, type Me } from '../lib/session';
 import { downloadBackup } from '../lib/download';
 import { saveAlerts, setSyncEnabled, syncNow, watchLocalChanges, type AlertsView } from '../lib/sync';
+import { ofertaRestaurar, scheduleNuvem, setNuvemEnabled, watchNuvemChanges } from '../lib/nuvem';
 import { Brand, Forgot, Login, Reset, Signup, type PublicRoute } from './AuthScreens';
 import { Paywall } from './Paywall';
 import { NovidadesPopup } from '../components/NovidadesPopup';
@@ -103,8 +104,12 @@ export function AuthGate({ children }: { children: ReactNode }) {
   const ready = state.kind === 'ready' && !state.offline && state.me.subscription.active;
   useEffect(() => {
     setSyncEnabled(ready);
+    setNuvemEnabled(ready);
     if (!ready) return;
     watchLocalChanges();
+    // 2.8.0: dados na nuvem — envio automático (se ligado) e oferta de restaurar num aparelho novo.
+    watchNuvemChanges();
+    void ofertaRestaurar().catch(() => undefined).finally(() => scheduleNuvem(3000));
     get<AlertsView>('/alertas').then((v) => { saveAlerts(v); if (v.sync.consent) void syncNow(); }).catch(() => undefined);
   }, [ready]);
 
