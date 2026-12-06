@@ -52,6 +52,24 @@ financeiroRouter.put('/contas/:id', ah(async (req, res) => {
   res.json(c);
 }));
 
+/** v1.64.0: excluir conta. Só sem movimentação (lançamentos, baixas, extrato ou sessões de caixa); com histórico, desative. */
+financeiroRouter.delete('/contas/:id', ah(async (req, res) => {
+  if (!gestor(req)) throw forbidden();
+  const orgId = orgOf(req);
+  const c = await prisma.erpContaFinanceira.findFirst({ where: { id: req.params.id, orgId } });
+  if (!c) throw notFound('Conta');
+  const [lanc, baixas, extrato, caixa] = await Promise.all([
+    prisma.erpLancamento.count({ where: { orgId, contaId: c.id } }),
+    prisma.erpBaixa.count({ where: { contaId: c.id } }),
+    prisma.erpExtratoLinha.count({ where: { orgId, contaId: c.id } }),
+    prisma.erpCaixaSessao.count({ where: { contaFinanceiraId: c.id } }),
+  ]);
+  if (lanc + baixas + extrato + caixa > 0) throw badRequest('Esta conta já tem movimentações e não pode ser excluída. Edite e desmarque "Conta ativa" para escondê-la dos lançamentos.');
+  await prisma.erpContaFinanceira.delete({ where: { id: c.id } });
+  await auditar(req, 'conta_financeira.excluir', 'erp_conta_financeira', c.id, { nome: c.nome, saldoInicialCents: c.saldoInicialCents }, null);
+  res.json({ ok: true });
+}));
+
 // ---------------- Plano de contas ----------------
 financeiroRouter.get('/categorias', ah(async (req, res) => {
   const orgId = orgOf(req);
