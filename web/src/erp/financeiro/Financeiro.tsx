@@ -1,6 +1,6 @@
 /** Financeiro: painel (saldo, aging, fluxo), contas a receber/pagar com baixa e Pix, contas e conciliação OFX, DRE. */
 import { useState } from 'react';
-import { get, post } from '../../api';
+import { get, post, put, del } from '../../api';
 import { useAuth } from '../../auth';
 import { useApi, Async, Empty, Modal, Field, useAction, useToast } from '../../ui';
 import { brl, toCents, fromCents, fmtDoc } from '../format';
@@ -138,18 +138,24 @@ function Titulo({ id, onClose }: { id: string; onClose: () => void }) {
 function Contas() {
   const l = useApi<any[]>('/erp/financeiro/contas');
   const [nova, setNova] = useState(false); const [conc, setConc] = useState<any>(null); const [transf, setTransf] = useState(false);
-  const [f, setF] = useState<any>({ nome: '', tipo: 'BANCO', banco: '', agencia: '', conta: '', chavePix: '', saldo: '0,00' });
+  const VAZIA = { nome: '', tipo: 'BANCO', banco: '', agencia: '', conta: '', chavePix: '', saldo: '0,00', ativa: true };
+  const [f, setF] = useState<any>(VAZIA);
+  // v1.64.0: editar e excluir contas (editId = conta em edição; null = nova)
+  const [editId, setEditId] = useState<string | null>(null);
+  const abrirNova = () => { setEditId(null); setF(VAZIA); setNova(true); };
+  const abrirEdicao = (c: any) => { setEditId(c.id); setF({ nome: c.nome, tipo: c.tipo, banco: c.banco ?? '', agencia: c.agencia ?? '', conta: c.conta ?? '', chavePix: c.chavePix ?? '', saldo: fromCents(c.saldoInicialCents ?? 0), ativa: c.ativa !== false }); setNova(true); };
+  const excluir = async (c: any) => { if (confirm(`Excluir a conta "${c.nome}"? Só é possível se ela não tiver movimentações.`) && await run(() => del(`/erp/financeiro/contas/${c.id}`), 'Conta excluída')) l.reload(); };
   const [t, setT] = useState<any>({ de: '', para: '', valor: '' });
   const { busy, run } = useAction(); const { can } = useAuth();
   return (
     <>
-      <div className="row" style={{ marginBottom: 10, gap: 6 }}>{can('OWNER', 'ADMIN') && <button className="btn primary" onClick={() => setNova(true)}>+ Conta</button>}<button className="btn" onClick={() => setTransf(true)}>Transferir entre contas</button>
+      <div className="row" style={{ marginBottom: 10, gap: 6 }}>{can('OWNER', 'ADMIN') && <button className="btn primary" onClick={abrirNova}>+ Conta</button>}<button className="btn" onClick={() => setTransf(true)}>Transferir entre contas</button>
         <BotaoImprimir disabled={!l.data?.length} montar={() => htmlTabela({ titulo: 'Contas bancárias e caixas', linhas: l.data ?? [], total: `Saldo total ${brl((l.data ?? []).reduce((a, c) => a + (c.saldoCents ?? 0), 0))}`, colunas: [{ titulo: 'Conta', valor: (c: any) => c.nome }, { titulo: 'Tipo', valor: (c: any) => ({ BANCO: 'Banco', CAIXA: 'Caixa', CARTAO: 'Cartão' } as Record<string, string>)[c.tipo] ?? c.tipo }, { titulo: 'Banco', valor: (c: any) => c.banco }, { titulo: 'Agência', valor: (c: any) => c.agencia }, { titulo: 'Conta nº', valor: (c: any) => c.conta }, { titulo: 'Chave Pix', valor: (c: any) => c.chavePix }, { titulo: 'Saldo', valor: (c: any) => brl(c.saldoCents), dir: true }] })} /></div>
       <Async state={l}>{(d) => d.length === 0 ? <div className="card"><Empty title="Nenhuma conta">Cadastre o banco e o caixa da empresa. A chave Pix serve para gerar o Pix copia-e-cola das cobranças.</Empty></div> : (
         <div className="card table-wrap"><table><thead><tr><th>Conta</th><th>Banco</th><th>Saldo</th><th></th></tr></thead>
-          <tbody>{d.map((c) => <tr key={c.id}><td>{c.nome}</td><td className="small">{[c.banco, c.agencia, c.conta].filter(Boolean).join(' · ') || c.tipo}</td><td>{brl(c.saldoCents)}</td><td className="row" style={{ gap: 4 }}><button className="btn sm" onClick={() => setConc(c)}>Extrato e conciliação</button><BotaoImprimir className="btn sm ghost" title="Ficha da conta" montar={() => htmlFicha({ titulo: `Conta · ${c.nome}`, secoes: [{ campos: [['Nome', c.nome], ['Tipo', ({ BANCO: 'Banco', CAIXA: 'Caixa', CARTAO: 'Cartão' } as Record<string, string>)[c.tipo] ?? c.tipo], ['Banco', c.banco], ['Agência', c.agencia], ['Conta', c.conta], ['Chave Pix', c.chavePix], ['Saldo atual', brl(c.saldoCents)]] }] })}>🖨️</BotaoImprimir></td></tr>)}</tbody></table></div>
+          <tbody>{d.map((c) => <tr key={c.id} style={{ opacity: c.ativa === false ? 0.55 : 1 }}><td>{c.nome}{c.ativa === false && <span className="small muted"> · inativa</span>}</td><td className="small">{[c.banco, c.agencia, c.conta].filter(Boolean).join(' · ') || c.tipo}</td><td>{brl(c.saldoCents)}</td><td className="row" style={{ gap: 4 }}><button className="btn sm" onClick={() => setConc(c)}>Extrato e conciliação</button>{can('OWNER', 'ADMIN') && <><button className="btn sm" onClick={() => abrirEdicao(c)}>✏️ Editar</button><button className="btn sm ghost" disabled={busy} onClick={() => excluir(c)}>🗑️ Excluir</button></>}<BotaoImprimir className="btn sm ghost" title="Ficha da conta" montar={() => htmlFicha({ titulo: `Conta · ${c.nome}`, secoes: [{ campos: [['Nome', c.nome], ['Tipo', ({ BANCO: 'Banco', CAIXA: 'Caixa', CARTAO: 'Cartão' } as Record<string, string>)[c.tipo] ?? c.tipo], ['Banco', c.banco], ['Agência', c.agencia], ['Conta', c.conta], ['Chave Pix', c.chavePix], ['Saldo atual', brl(c.saldoCents)]] }] })}>🖨️</BotaoImprimir></td></tr>)}</tbody></table></div>
       )}</Async>
-      {nova && <Modal title="Nova conta" onClose={() => setNova(false)}>
+      {nova && <Modal title={editId ? 'Editar conta' : 'Nova conta'} onClose={() => setNova(false)}>
         <div className="grid g2">
           <Field label="Nome"><input value={f.nome} onChange={(e) => setF({ ...f, nome: e.target.value })} placeholder="Banco do Brasil PJ" /></Field>
           <Field label="Tipo"><select value={f.tipo} onChange={(e) => setF({ ...f, tipo: e.target.value })}><option value="BANCO">Banco</option><option value="CAIXA">Caixa</option><option value="CARTAO">Cartão</option></select></Field>
@@ -158,13 +164,15 @@ function Contas() {
           <Field label="Conta"><input value={f.conta} onChange={(e) => setF({ ...f, conta: e.target.value })} /></Field>
           <Field label="Chave Pix"><input value={f.chavePix} onChange={(e) => setF({ ...f, chavePix: e.target.value })} /></Field>
           <Field label="Saldo inicial (R$)"><input value={f.saldo} onChange={(e) => setF({ ...f, saldo: e.target.value })} inputMode="decimal" /></Field>
+          {editId && <Field label="Situação"><label className="row" style={{ gap: 6 }}><input type="checkbox" checked={f.ativa} onChange={(e) => setF({ ...f, ativa: e.target.checked })} /> Conta ativa</label></Field>}
         </div>
-        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" disabled={busy || f.nome.length < 2} onClick={async () => { if (await run(() => post('/erp/financeiro/contas', { nome: f.nome, tipo: f.tipo, banco: f.banco || null, agencia: f.agencia || null, conta: f.conta || null, chavePix: f.chavePix || null, saldoInicialCents: toCents(f.saldo) }), 'Conta criada')) { setNova(false); l.reload(); } }}>Salvar</button></div>
+        {editId && <p className="small muted">Mudar o saldo inicial muda o saldo atual na mesma diferença. A alteração fica registrada na auditoria.</p>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" disabled={busy || f.nome.length < 2} onClick={async () => { const body = { nome: f.nome, tipo: f.tipo, banco: f.banco || null, agencia: f.agencia || null, conta: f.conta || null, chavePix: f.chavePix || null, saldoInicialCents: toCents(f.saldo), ativa: f.ativa !== false }; if (await run(() => (editId ? put(`/erp/financeiro/contas/${editId}`, body) : post('/erp/financeiro/contas', body)), editId ? 'Conta atualizada' : 'Conta criada')) { setNova(false); l.reload(); } }}>Salvar</button></div>
       </Modal>}
       {transf && <Modal title="Transferência entre contas" onClose={() => setTransf(false)}>
         <div className="grid g2">
-          <Field label="De"><select value={t.de} onChange={(e) => setT({ ...t, de: e.target.value })}><option value="">—</option>{(l.data ?? []).map((c: any) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
-          <Field label="Para"><select value={t.para} onChange={(e) => setT({ ...t, para: e.target.value })}><option value="">—</option>{(l.data ?? []).map((c: any) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
+          <Field label="De"><select value={t.de} onChange={(e) => setT({ ...t, de: e.target.value })}><option value="">—</option>{(l.data ?? []).filter((c: any) => c.ativa !== false).map((c: any) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
+          <Field label="Para"><select value={t.para} onChange={(e) => setT({ ...t, para: e.target.value })}><option value="">—</option>{(l.data ?? []).filter((c: any) => c.ativa !== false).map((c: any) => <option key={c.id} value={c.id}>{c.nome}</option>)}</select></Field>
           <Field label="Valor (R$)"><input value={t.valor} onChange={(e) => setT({ ...t, valor: e.target.value })} inputMode="decimal" /></Field>
         </div>
         <div className="row" style={{ justifyContent: 'flex-end' }}><button className="btn primary" disabled={busy || !t.de || !t.para || toCents(t.valor) <= 0} onClick={async () => { if (await run(() => post('/erp/financeiro/transferencias', { deContaId: t.de, paraContaId: t.para, valorCents: toCents(t.valor) }), 'Transferido')) { setTransf(false); l.reload(); } }}>Transferir</button></div>
