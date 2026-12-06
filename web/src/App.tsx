@@ -264,7 +264,7 @@ function Shell({ children }: { children: ReactNode }) {
         </header>
         {channels.data && !connected && !loc.pathname.startsWith('/canais') && !naErp && !naRotas && (
           <div className="alert warn" style={{ margin: '12px 24px 0', borderRadius: 10 }}>
-            WhatsApp <strong>não conectado</strong>: nenhuma mensagem será enviada até você configurar a WhatsApp Cloud API. <NavLink to="/canais">Configurar canal →</NavLink>
+            WhatsApp <strong>não conectado</strong>: nenhuma mensagem será enviada até você conectar um número em Canais. <NavLink to="/canais">Conectar WhatsApp →</NavLink>
           </div>
         )}
         <WaDownBanner reconnectHref="/canais" hideOnPath={loc.pathname.startsWith('/canais')} />
