@@ -21,6 +21,16 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.64.0',
+    data: '06/12/2026',
+    titulo: 'Editar e excluir contas no Financeiro',
+    itens: [
+      'Em Financeiro > Contas e conciliação, cada conta agora tem os botões Editar e Excluir.',
+      'Dá para corrigir nome, banco, agência, conta, chave Pix e saldo inicial, e desativar uma conta que não usa mais.',
+      'Conta com movimentações não pode ser excluída, para não perder o histórico: nesse caso, desative.',
+    ],
+  },
+  {
     versao: '1.63.6',
     data: '04/12/2026',
     titulo: 'Contato errado tratado com educação',
