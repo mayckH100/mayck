@@ -143,6 +143,7 @@ model Organization {
   layoutMenu          String?
   createdAt           DateTime     @default(now())
   memberships         Membership[]
+  suporteChamados     SuporteChamado[]
 }
 
 model Membership {
@@ -982,6 +983,10 @@ model PlatformSettings {
   /// v1.62.0: MCK ROTAS como produto próprio (Painel Master): JSON { name, priceCents (por veículo ativo/mês),
   /// visible, trialDays }. '{}' = padrão do código (MCK ROTAS, R$ 39,90 por veículo, visível, 7 dias de teste).
   rotasJson          String   @default("{}")
+  /// v1.65.0: canal WhatsApp (QR, de qualquer empresa) que envia o relatório dos chamados de Suporte. Nulo = não envia por WhatsApp.
+  suporteChannelId   String?
+  /// v1.65.0: e-mails extras (JSON, até 5) que recebem o aviso de chamado novo, além de SUPERADMIN_EMAILS.
+  suporteEmailsExtras String  @default("[]")
   updatedAt          DateTime @updatedAt
 }
 
@@ -3371,4 +3376,57 @@ model FrotaParada {
   fotoCanhoto String? // data URL (até 5 MB, comprimida no navegador)
 
   @@index([rotaId])
+}
+
+// ---------- v1.65.0: Suporte (chamados das empresas para a MCK, com relatório de atendimento) ----------
+model SuporteChamado {
+  id                  String            @id @default(cuid())
+  /// Protocolo sequencial global (#0001, #0002...).
+  protocolo           Int               @unique
+  orgId               String
+  abertoPorUserId     String?
+  solicitanteNome     String
+  solicitanteWhatsapp String            @default("")
+  solicitanteEmail    String            @default("")
+  motivo              String
+  /// ABERTO | EM_ATENDIMENTO | CONCLUIDO
+  status              String            @default("ABERTO")
+  abertoEm            DateTime          @default(now())
+  primeiraRespostaEm  DateTime?
+  concluidoEm         DateTime?
+  concluidoPorUserId  String?
+  slaMinutos          Int?
+  descricaoIncidente  String            @default("")
+  diagnostico         String            @default("")
+  /// JSON: ["ação 1", "ação 2"]
+  acoesCorretivas     String            @default("[]")
+  /// Relatório final em texto puro (gerado ao concluir).
+  relatorio           String?
+  /// Resultado de cada via do relatório (JSON { ok, at, erro?, tentativas }).
+  envioChat           String?
+  envioWhatsapp       String?
+  envioEmail          String?
+  createdAt           DateTime          @default(now())
+  updatedAt           DateTime          @updatedAt
+  org                 Organization      @relation(fields: [orgId], references: [id], onDelete: Cascade)
+  mensagens           SuporteMensagem[]
+
+  @@index([orgId, abertoEm])
+  @@index([status, abertoEm])
+}
+
+model SuporteMensagem {
+  id        String         @id @default(cuid())
+  chamadoId String
+  /// CLIENTE | SUPORTE
+  autor     String
+  userId    String?
+  autorNome String         @default("")
+  texto     String
+  /// true = mensagem com o relatório final.
+  relatorio Boolean        @default(false)
+  createdAt DateTime       @default(now())
+  chamado   SuporteChamado @relation(fields: [chamadoId], references: [id], onDelete: Cascade)
+
+  @@index([chamadoId, createdAt])
 }
