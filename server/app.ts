@@ -10,6 +10,7 @@ import { prisma } from './db.js';
 import { errorHandler } from './lib/http.js';
 import { loadSession, csrfProtection, requireOrg, requireRole, requireSuperAdmin, requireCadastroCompleto } from './auth/session.js';
 import { masterRouter } from './routes/master.js';
+import { suporteRouter, suporteMasterRouter } from './suporte/routes.js';
 import { announcementsRouter } from './routes/announcements.js';
 import { mckmensagemRouter } from './mckmensagem/routes.js';
 import { automacoesRouter } from './mckmensagem/automacoes/routes.js';
@@ -168,7 +169,9 @@ export function createApp() {
   app.use('/api', requireCadastroCompleto);
   app.use('/api/profile', profileRouter);
   app.use('/api/master/sdr', requireSuperAdmin, sdrMasterRouter); // SDR com IA por plano (interruptor do Master)
+  app.use('/api/master/suporte', requireSuperAdmin, suporteMasterRouter); // v1.65.0: chamados de suporte (todas as empresas)
   app.use('/api/master', requireSuperAdmin, masterRouter);
+  app.use('/api/suporte', requireOrg, suporteRouter); // v1.65.0: chamados da própria empresa (todos os papéis)
   app.use('/api/announcements', announcementsRouter); // avisos do Master para os clientes (pop-up com imagem)
   app.use('/api/social', requireSuperAdmin, socialRouter); // Novidades: redes sociais do Painel Master
   app.use('/api/org', requireOrg, orgRouter);

@@ -21,6 +21,17 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.65.0',
+    data: '07/12/2026',
+    titulo: 'Suporte: abra chamados pelo app e receba o relatório do atendimento',
+    itens: [
+      'Novo item Suporte no menu: clique em Abrir chamado, conte o que aconteceu e receba um número de protocolo.',
+      'Acompanhe seus chamados (Aberto, Em atendimento ou Concluído) e converse com a equipe da MCK DESENVOLVIMENTO pelo próprio chamado.',
+      'As respostas do suporte também chegam por e-mail.',
+      'Ao concluir, você recebe o relatório do atendimento no app, no WhatsApp e no e-mail informados no chamado.',
+    ],
+  },
+  {
     versao: '1.64.1',
     data: '07/12/2026',
     titulo: 'Aquecimento do número: opção de aquecer mesmo em Risco e status mais claro',
