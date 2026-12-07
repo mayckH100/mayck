@@ -2,10 +2,20 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.9.0';
+export const APP_VERSION = '2.10.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.10.0',
+    data: '2026-12-07',
+    titulo: 'MCK Kofre IA: pergunte sobre seus gastos',
+    itens: [
+      'Toque no botão IA, no canto de baixo da tela, e pergunte: "quanto gastei este mês?", "e com alimentação em novembro?", "qual foi minha maior despesa?", "compare com o mês passado".',
+      'A resposta traz o total, o período, quantos lançamentos entraram e o filtro usado. Os valores são calculados com os seus lançamentos, no seu aparelho.',
+      'A MCK Kofre IA só consulta: não cria, altera nem apaga nada. Você pode minimizar, expandir ou fechar a janela sem sair da página.',
+    ],
+  },
   {
     versao: '2.9.0',
     data: '2026-12-07',
