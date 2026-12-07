@@ -20,6 +20,7 @@ import { Compartilhar } from './pages/Compartilhar';
 import { useSession } from './auth/session-context';
 import { APP_VERSION, unseenEntries, type ChangelogEntry } from './lib/changelog';
 import { ensureRecurringInstallments, installmentNumberLabel } from './lib/recurring';
+import { KofreIA } from './components/KofreIA';
 
 const svg = (d: string) => (
   <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth={2} strokeLinecap="round" strokeLinejoin="round" aria-hidden="true"><path d={d} /></svg>
@@ -134,6 +135,7 @@ export default function App() {
             ),
           )}
         </nav>
+        <KofreIA userId={me.user.id} />
       </div>
 
       {pending && !paying && !creating && !listing && (

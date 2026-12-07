@@ -25,7 +25,7 @@ h1 { font-size: 1.35rem; margin: 0; }
 h2 { font-size: 1.1rem; margin: 0; }
 h3 { font-size: 1rem; margin: 0 0 .5rem; }
 
-.app { max-width: 560px; margin: 0 auto; min-height: 100vh; padding-bottom: calc(84px + env(safe-area-inset-bottom)); }
+.app { max-width: 560px; margin: 0 auto; min-height: 100vh; padding-bottom: calc(150px + env(safe-area-inset-bottom)); /* 2.10.0: espaço para o botão da MCK Kofre IA */ }
 .topbar { position: sticky; top: 0; z-index: 5; display: flex; align-items: center; gap: .5rem; padding: .7rem 1rem; padding-top: calc(.7rem + env(safe-area-inset-top)); background: var(--green); color: #fff; }
 .brand { font-size: 1.05rem; letter-spacing: .2px; }
 .brand b { color: var(--gold); }
@@ -408,3 +408,32 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .wa-qr img { width: 260px; height: 260px; max-width: 100%; background: #fff; border-radius: 12px; padding: 8px; box-shadow: 0 1px 4px rgb(0 0 0 / .12); image-rendering: pixelated; }
 .wa-code { text-align: center; }
 .wa-code-value { font-family: ui-monospace, Menlo, Consolas, monospace; font-size: 2rem; font-weight: 800; letter-spacing: .25rem; background: #eef5f0; border-radius: 12px; padding: .6rem 1rem; display: inline-block; }
+
+/* 2.10.0 — MCK Kofre IA (preto, vermelho e branco). Fica acima da barra inferior e abaixo dos modais (z 50). */
+.kia-fab, .kia-janela { --kia-preto: #111111; --kia-vermelho: #d62828; --kia-branco: #ffffff; }
+.kia-fab { position: fixed; z-index: 40; right: max(14px, calc((100vw - 560px) / 2 + 14px)); bottom: calc(78px + env(safe-area-inset-bottom)); display: flex; align-items: center; gap: .3rem; height: 48px; padding: 0 .9rem; border: 2px solid var(--kia-vermelho); border-radius: 999px; background: var(--kia-preto); color: var(--kia-branco); font-weight: 700; box-shadow: 0 6px 18px rgb(0 0 0 / .3); cursor: pointer; }
+.kia-fab:active { transform: scale(.96); }
+.kia-janela { position: fixed; z-index: 45; right: max(10px, calc((100vw - 560px) / 2 + 10px)); bottom: calc(76px + env(safe-area-inset-bottom)); width: min(380px, calc(100vw - 20px)); height: min(520px, calc(100dvh - 150px - env(safe-area-inset-bottom))); display: flex; flex-direction: column; background: var(--kia-branco); color: var(--kia-preto); border: 1px solid #222; border-radius: 16px; overflow: hidden; box-shadow: 0 12px 32px rgb(0 0 0 / .35); }
+.kia-janela.kia-expandido { left: max(10px, calc((100vw - 560px) / 2 + 10px)); width: auto; top: calc(10px + env(safe-area-inset-top)); height: auto; }
+.kia-janela.kia-minimizado { height: auto; width: min(240px, calc(100vw - 20px)); }
+.kia-topo { display: flex; align-items: center; justify-content: space-between; gap: .5rem; padding: .55rem .6rem .55rem .9rem; background: var(--kia-preto); color: var(--kia-branco); border-bottom: 3px solid var(--kia-vermelho); cursor: default; }
+.kia-minimizado .kia-topo { cursor: pointer; border-bottom: 0; }
+.kia-titulo b { color: var(--kia-vermelho); }
+.kia-acoes { display: flex; gap: .2rem; }
+.kia-acoes button { display: grid; place-items: center; width: 32px; height: 32px; border: 0; border-radius: 8px; background: transparent; color: var(--kia-branco); cursor: pointer; }
+.kia-acoes button:hover, .kia-acoes button:focus-visible { background: rgb(255 255 255 / .14); }
+.kia-msgs { flex: 1; overflow-y: auto; padding: .8rem; display: flex; flex-direction: column; gap: .5rem; background: #fafafa; }
+.kia-msg { max-width: 88%; padding: .55rem .75rem; border-radius: 14px; white-space: pre-line; font-size: .92rem; line-height: 1.35; overflow-wrap: anywhere; }
+.kia-voce { align-self: flex-end; background: var(--kia-vermelho); color: var(--kia-branco); border-bottom-right-radius: 4px; }
+.kia-ia { align-self: flex-start; background: var(--kia-branco); color: var(--kia-preto); border: 1px solid #e2e2e2; border-bottom-left-radius: 4px; }
+.kia-erro { border-color: var(--kia-vermelho); color: var(--kia-vermelho); }
+.kia-pensando { opacity: .7; font-style: italic; }
+.kia-boas-vindas p { margin: 0 0 .6rem; font-size: .9rem; color: #333; }
+.kia-sugestoes { display: flex; flex-wrap: wrap; gap: .4rem; }
+.kia-sugestoes button { border: 1px solid var(--kia-preto); background: var(--kia-branco); color: var(--kia-preto); border-radius: 999px; padding: .35rem .7rem; font-size: .82rem; cursor: pointer; }
+.kia-sugestoes button:hover { border-color: var(--kia-vermelho); color: var(--kia-vermelho); }
+.kia-entrada { display: flex; gap: .4rem; padding: .55rem; border-top: 1px solid #e5e5e5; background: var(--kia-branco); }
+.kia-entrada input { flex: 1; min-width: 0; border: 1px solid #cfcfcf; border-radius: 10px; padding: .55rem .7rem; background: var(--kia-branco); color: var(--kia-preto); }
+.kia-entrada input:focus { outline: 2px solid var(--kia-vermelho); outline-offset: 0; }
+.kia-entrada button { width: 42px; border: 0; border-radius: 10px; background: var(--kia-vermelho); color: var(--kia-branco); display: grid; place-items: center; cursor: pointer; }
+.kia-entrada button:disabled { background: #999; cursor: default; }
