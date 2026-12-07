@@ -2,6 +2,9 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.10.0**: MCK Kofre IA — botão flutuante para perguntar sobre os gastos ("quanto gastei em novembro?", "maior
+despesa", "compare com o mês passado"); só consulta, valores calculados no aparelho. Veja o [CHANGELOG](CHANGELOG.md).
+
 **Versão 2.8.0**: seus dados na nuvem — cópia cifrada na conta (com comprovantes), salvamento automático, restaurar em
 outro aparelho e escolha em conflito (Mais > Seus dados na nuvem).
 

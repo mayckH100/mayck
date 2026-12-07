@@ -1,5 +1,24 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.10.0 — 07/12/2026
+
+MCK Kofre IA (assistente financeira, somente consulta).
+
+- **App**: botão flutuante "IA" no canto inferior direito de todas as telas logadas (acima da barra inferior; o conteúdo
+  ganhou espaço embaixo para não ficar coberto). Janela de chat preta/vermelha/branca com minimizar, expandir e fechar,
+  sem sair da página. Histórico curto só nesta aba (últimas 10 trocas + 2 últimas intenções), por usuário.
+- **Servidor**: `POST /api/ia/chat` (login + assinatura ativa). Só INTERPRETA: devolve a intenção validada (zod) —
+  métrica (soma, média, média diária, contagem, maior, menor, comparação, agrupamento), período em datas absolutas no
+  fuso America/Sao_Paulo e filtros (categoria, forma de pagamento/cartão, nome do cartão/banco, estabelecimento,
+  status pago/pendente). Usa a mesma IA da leitura de comprovantes (`GEMINI_API_KEY`/`KOFRE_IA_MODEL`), que recebe só
+  a pergunta e o contexto, nunca valores. Sem IA ou com erro dela, parser por regras em português. Limite de 30
+  perguntas/hora por usuário (memória). Corpo com ids de usuário/empresa é ignorado (usa a sessão). Nenhuma rota de
+  alteração. Ao cliente, erro único "MCK IA indisponível no momento", sem nome de provedor; nada da pergunta em log.
+- **Cálculo** (`src/lib/ia/calculo.ts`): como os dados financeiros ficam no aparelho, os valores são calculados no app
+  sobre as parcelas/contas reais da pessoa (e do grupo compartilhado), em centavos inteiros; o texto é montado só com
+  esses números (total, período, nº de lançamentos, filtro; "não encontrei registros" quando vazio).
+- Sem migração Prisma.
+
 ## 2.9.0 — 07/12/2026
 
 Importar extrato do banco (OFX).
