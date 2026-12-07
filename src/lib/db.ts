@@ -76,7 +76,7 @@ export interface Bill extends SyncMeta {
   /** 2.7.0: forma de pagamento (despesas lançadas por comprovante). */
   paymentMethod?: PaymentMethod;
   /** 2.7.0: de onde veio a despesa (ausente = cadastrada no app). */
-  origin?: 'whatsapp';
+  origin?: 'whatsapp' | 'ofx';
   /** 2.7.0: estabelecimento lido do comprovante. */
   merchant?: string;
   /** 2.7.0: id do item no servidor (comprovante pelo WhatsApp) — impede importar duas vezes. */
@@ -89,7 +89,7 @@ export type PaymentMethod = 'credito' | 'debito' | 'pix' | 'dinheiro' | 'boleto'
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   credito: 'Cartão de crédito', debito: 'Cartão de débito', pix: 'Pix', dinheiro: 'Dinheiro', boleto: 'Boleto', outro: 'Outro',
 };
-export const ORIGIN_LABEL: Record<'whatsapp', string> = { whatsapp: 'Comprovante via WhatsApp' };
+export const ORIGIN_LABEL: Record<'whatsapp' | 'ofx', string> = { whatsapp: 'Comprovante via WhatsApp', ofx: 'Extrato do banco' };
 
 export interface Installment extends SyncMeta {
   id?: number;

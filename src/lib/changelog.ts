@@ -2,10 +2,20 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.8.0';
+export const APP_VERSION = '2.9.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.9.0',
+    data: '2026-12-07',
+    titulo: 'Importe o extrato do seu banco',
+    itens: [
+      'Baixe o extrato em OFX no app do seu banco e importe em Mais > Importar extrato do banco: cada saída vira um gasto pago em Contas.',
+      'A forma de pagamento (Pix, débito, boleto, saque) vem da descrição do extrato, e você pode editar depois.',
+      'Importou o mesmo período de novo? O Kofre pula o que já estava lá. O arquivo é lido só no seu aparelho.',
+    ],
+  },
   {
     versao: '2.8.0',
     data: '2026-12-05',
