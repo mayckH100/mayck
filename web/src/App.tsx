@@ -69,6 +69,7 @@ import RotasGate from './rotas/RotasGate';
 import { ErpAbas, ROTAS_ANTIGAS } from './erp/ErpNav';
 import ErpGate from './erp/ErpGate';
 import Tutorials from './Tutorials';
+import Suporte from './suporte/Suporte';
 import SubscriptionGate from './SubscriptionGate';
 import Announcements from './Announcements';
 import WaDownBanner from './WaDownBanner';
@@ -417,6 +418,8 @@ export default function App() {
             <Route path="/assinatura" element={<Navigate to="/plano" replace />} />
             <Route path="/auditoria" element={<Audit />} />
             <Route path="/perfil" element={<Profile />} />
+            <Route path="/suporte" element={<Suporte />} />
+            <Route path="/suporte/:id" element={<Suporte />} />
             <Route path="/personalizar-menu" element={<PersonalizarMenu />} />
             <Route path="/boas-praticas" element={<Guide />} />
             <Route path="/versoes" element={<Versoes />} />

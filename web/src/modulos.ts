@@ -70,6 +70,8 @@ export const GRUPOS_COMUNS: Grupo[] = [
   ] },
   { id: 'conta', label: 'Conta', icon: '☻', items: [
     { to: '/perfil', label: 'Perfil', icon: '☻' },
+    // v1.65.0: chamados para o suporte da MCK (todos os papéis).
+    { to: '/suporte', label: 'Suporte', icon: '✉' },
     { to: '/tutoriais', label: 'Tutoriais', icon: '▶' },
     { to: '/boas-praticas', label: 'Boas práticas', icon: '?' },
   ] },

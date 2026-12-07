@@ -23,7 +23,7 @@ export const GATE_APPS: Record<GateApp, GateAppConfig> = {
   mckbot: {
     app: 'mckbot', product: 'MCKBOT', productName: 'MCKBOT', base: '', billingPath: '/plano',
     // v1.62.0: /rotas é outro produto (MCK ROTAS, assinatura própria): o MCKBOT vencido não trava as telas dele.
-    exemptPaths: ['/plano', '/assinatura', '/perfil', '/master', '/rotas', '/redefinir-senha', '/verificar-email', '/convite'],
+    exemptPaths: ['/plano', '/assinatura', '/perfil', '/suporte', '/master', '/rotas', '/redefinir-senha', '/verificar-email', '/convite'],
     billingRoles: ['OWNER', 'ADMIN', 'AGENT'], // a tela Plano aparece para toda a equipe no MCKBOT
   },
   mensagem: {
