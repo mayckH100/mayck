@@ -113,6 +113,7 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | no ar 2026-12-03 00:41 |
 | 2.7.1 | 2026-12-03 | 3660bfe | Remetente por LID, variantes de número, logs [wa-in]/[comprovantes], instrução para foto sem permissão | anterior (deploy 2026-12-03 01:27, dep-dc8euas9v7es73900pe0; testes 218/218) |
 | 2.8.0 | 2026-12-05 | f8c14bb | Seus dados na nuvem: tabela `DadosNuvem` (migração 0008), `/api/nuvem` (cópia gzip + AES-256-GCM, rev/409, 20 MB, assinatura ativa), cartão em Mais, salvar automático, restaurar em aparelho novo, escolha em conflito; avisos em resumo único (uma mensagem por rodada, seções por data, subtotal e total). Pedidos do Mayck 2026-12-05 05:00 e 08:20 | **produção atual** (deploy 2026-12-05, dep-dca3i92vcj2c73dbhd2g; testes 221/221) — Leandro |
+| 2.9.0 | 2026-12-07 | 6dda357 | Importar extrato do banco (OFX) em Mais: leitura no aparelho, saídas viram contas pagas (`origin: 'ofx'`, forma de pagamento pela descrição), sem duplicar (`importId` ofx:ACCTID:FITID). Sem servidor/migração. Pedido do Mayck 2026-12-07 01:10 | enviado por upload web e publicado em 2026-12-07 (OK do Mayck 01:38; testes 224/224) — Leandro |
 
 ## 10. Como retomar (checklist para outro Hark)
 
