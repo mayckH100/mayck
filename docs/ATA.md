@@ -4,7 +4,7 @@ Registro oficial do projeto, desde o primeiro dia. Serve para qualquer pessoa ou
 
 Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, cartões, endereço residencial ou dados de clientes aqui.
 
-Última atualização: 2026-12-05 (America/Sao_Paulo), Leandro.
+Última atualização: 2026-12-07 (America/Sao_Paulo), Leandro.
 
 ---
 
@@ -19,7 +19,7 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
   - Grupo MCK Automação / ERP.
 - **Produção:** https://minha-caixa-kofre.onrender.com
 - **Código:** repositório GitHub `mayckH100/mayck`, branch **`kofre`**. Clone de trabalho: `/workspace/work/minha-caixa-kofre`.
-- **Push:** `git push https://github.com/mayckH100/mayck.git HEAD:kofre`.
+- **Push:** `git push https://github.com/mayckH100/mayck.git HEAD:kofre`. Token GitHub do Hark venceu em 2026-12-03: desde a 2.9.0 a publicação é por **upload web** feito pelo Mayck (pasta `kofre-X.Y.Z-upload/` com a lista de arquivos).
 
 ## 2. Infraestrutura
 
@@ -32,7 +32,7 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 | Monitor | UptimeRobot "Minha Caixa Kofre" em `/healthz`, a cada 5 min (criado em 2026-12-01) |
 | Cobrança | Mercado Pago do MCKBOT (mesma conta), R$ 15/mês, teste grátis de 2 dias |
 | WhatsApp | Baileys (QR/código de pareamento) pareado no Painel Master. Número: chip pré-pago novo só do Kofre (Mayck vai comprar). |
-| IA (leitura de comprovantes) | Google Gemini, nível gratuito, env `GEMINI_API_KEY` já salva no Render (2026-12-03). Chave "Minha Caixa Kofre" no "Default Gemini Project" da conta mayckalessandro.cf…@gmail.com — mesmo projeto da chave "MCK IA" do MCKBOT, então a cota grátis é dividida. O Google recusou criar um projeto separado. |
+| IA (leitura de comprovantes) | Google Gemini, nível gratuito, env `GEMINI_API_KEY` já salva no Render (2026-12-03). Chave "Minha Caixa Kofre" no "Default Gemini Project" da conta mayckalessandro.cf…@gmail.com — mesmo projeto da chave "MCK IA" do MCKBOT, então a cota grátis é dividida. O Google recusou criar um projeto separado. A MCK Kofre IA (2.10.0) usa a mesma chave/modelo só para interpretar perguntas. |
 
 **Atenção Render Free:** 750 h/mês por workspace. MCKBOT e Kofre sempre acordados no mesmo workspace esgotam as horas por volta do dia 15 do mês e os dois param até o mês seguinte. Proposta em aberto: separar o Kofre num workspace grátis próprio. Render Free também tem 512 MB de RAM; o Baileys usa ~68 MB carregado e ~154 MB com o socket aberto.
 
@@ -44,7 +44,8 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **Servidor:** Node + Express + Prisma (Postgres em produção, SQLite nos testes; `prisma/sqlite/schema.prisma` é gerado por `scripts/sqlite-schema.mjs`).
 - **Servidor guarda:** usuários, login, assinatura, painel Master, alertas, sessão do WhatsApp (cifrada AES-256-GCM, chave HKDF do `SESSION_SECRET`), grupos compartilhados.
 - **Migrações:** 0001 init · 0002 … · 0003_master · 0004 compartilhamento · 0005_whatsapp_qr · 0006 opt-in WhatsApp (2.6.0) · 0007 comprovantes (2.7.0) · 0008 dados na nuvem (2.8.0).
-- **Pastas-chave:** `server/whatsapp/*` (manager, optout), `server/alertas/*`, `server/master/*`, `src/pages/*` (Alertas, Master…), `src/lib/changelog.ts`, `src/lib/folha/tabelas.ts`.
+- **MCK Kofre IA (2.10.0):** `POST /api/ia/chat` só interpreta a pergunta (IA ou regras em português) e devolve a intenção validada com período em datas de São Paulo; o app calcula em centavos sobre os dados do aparelho (`src/lib/ia/calculo.ts`) e monta o texto. A IA nunca recebe valores. 30 perguntas/h por usuário (memória). Somente leitura.
+- **Pastas-chave:** `server/ia/*` (intencao, regras, modelo, routes), `src/lib/ia/*`, `src/components/KofreIA.tsx`, `server/whatsapp/*` (manager, optout), `server/alertas/*`, `server/master/*`, `src/pages/*` (Alertas, Master…), `src/lib/changelog.ts`, `src/lib/folha/tabelas.ts`.
 - **Onde fica a versão (atualizar tudo junto):** `package.json`, `src/lib/changelog.ts` (APP_VERSION + entrada), `CHANGELOG.md`, `server/lib/versao.ts`, `server/__tests__/auth.test.ts`, `src/lib/__tests__/changelog.test.ts`, `README.md`.
 
 ## 4. Decisões do dono (com data)
@@ -60,6 +61,7 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **2026-12-01** — Buscar boletos automaticamente pelo CPF/CNPJ: **fora por enquanto** (exige DDA/Open Finance/Serasa pagos). Não contratar sem OK.
 - **2026-12-02** — WhatsApp para alertas por QR/código (Baileys, não oficial, grátis, risco de bloqueio aceito). **Não usar o número particular.** Mayck vai comprar um **chip pré-pago só para o Kofre**. Ativar no WhatsApp comum (o Business falhou no pareamento).
 - **2026-12-02** — Os clientes devem **dar permissão** para receber mensagens (o cliente inicia a conversa), para proteger o número contra bloqueio.
+- **2026-12-07** — **MCK Kofre IA** (2.10.0): assistente flutuante só de consulta/análise das despesas, nas cores preto/vermelho/branco; valores sempre calculados, nunca inventados; sem nome do provedor para o cliente. Publicação autorizada ao terminar (upload web). Migração Prisma só com OK dele.
 - **2026-12-03** — Lançar despesas mandando **foto do comprovante pelo WhatsApp**: IA/OCR lê valor, data, estabelecimento, categoria e forma de pagamento; pede confirmação quando houver dúvida; bloqueia duplicados. Aprovada a criação de chave **gratuita** do Google Gemini só para o Kofre.
 
 ## 5. Regras permanentes
@@ -92,6 +94,8 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 4. Mayck testar as versões 2.2.4 a 2.5.0 e mandar prints.
 5. Play Store (oferecido, não feito).
 6. Boletos automáticos por CPF/CNPJ: só com OK e orçamento.
+7. Renovar o token GitHub do Hark (venceu 2026-12-03) ou seguir com upload web.
+8. MCK Kofre IA: testar ao vivo com a chave do Render; o app não tem cadastro de cartão (nome/final) — "cartão" usa forma de pagamento crédito/débito, categoria Cartão e o texto do banco/descrição. Cadastro de cartões exigiria campo novo no app (sem migração no servidor).
 
 ## 9. Histórico de versões
 
@@ -112,8 +116,9 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.6.0 | 2026-12-03 | 548140c | Permissão do cliente para avisos no WhatsApp: pop-up + botão "Permitir no WhatsApp" (wa.me com código de 6 caracteres, 30 min), número ligado ao receber a mensagem; fluxo antigo em "Prefiro receber um código"; Master conta clientes com permissão | no ar (junto com 2.7.0) |
 | 2.7.0 | 2026-12-03 | 9f7cb03 | Despesas por foto de comprovante no WhatsApp: leitura Gemini com confiança por campo, SIM/correção/DESFAZER, duplicados (hash e valor+data+local), caixa de entrada no servidor e importação no app (conta paga + comprovante + origem); categoria Alimentação. Precisa de GEMINI_API_KEY | no ar 2026-12-03 00:41 |
 | 2.7.1 | 2026-12-03 | 3660bfe | Remetente por LID, variantes de número, logs [wa-in]/[comprovantes], instrução para foto sem permissão | anterior (deploy 2026-12-03 01:27, dep-dc8euas9v7es73900pe0; testes 218/218) |
-| 2.8.0 | 2026-12-05 | f8c14bb | Seus dados na nuvem: tabela `DadosNuvem` (migração 0008), `/api/nuvem` (cópia gzip + AES-256-GCM, rev/409, 20 MB, assinatura ativa), cartão em Mais, salvar automático, restaurar em aparelho novo, escolha em conflito; avisos em resumo único (uma mensagem por rodada, seções por data, subtotal e total). Pedidos do Mayck 2026-12-05 05:00 e 08:20 | **produção atual** (deploy 2026-12-05, dep-dca3i92vcj2c73dbhd2g; testes 221/221) — Leandro |
-| 2.9.0 | 2026-12-07 | 6dda357 | Importar extrato do banco (OFX) em Mais: leitura no aparelho, saídas viram contas pagas (`origin: 'ofx'`, forma de pagamento pela descrição), sem duplicar (`importId` ofx:ACCTID:FITID). Sem servidor/migração. Pedido do Mayck 2026-12-07 01:10 | enviado por upload web e publicado em 2026-12-07 (OK do Mayck 01:38; testes 224/224) — Leandro |
+| 2.8.0 | 2026-12-05 | f8c14bb | Seus dados na nuvem: tabela `DadosNuvem` (migração 0008), `/api/nuvem` (cópia gzip + AES-256-GCM, rev/409, 20 MB, assinatura ativa), cartão em Mais, salvar automático, restaurar em aparelho novo, escolha em conflito; avisos em resumo único (uma mensagem por rodada, seções por data, subtotal e total). Pedidos do Mayck 2026-12-05 05:00 e 08:20 | anterior (deploy 2026-12-05, dep-dca3i92vcj2c73dbhd2g; testes 221/221) — Leandro |
+| 2.9.0 | 2026-12-07 | db7013a (local 6dda357) | Importar extrato do banco (OFX) em Mais: leitura no aparelho, saídas viram contas pagas (`origin: 'ofx'`, forma de pagamento pela descrição), sem duplicar (`importId` ofx:ACCTID:FITID). Sem servidor/migração. Pedido do Mayck 2026-12-07 01:10 | **produção atual** — upload web e publicado em 2026-12-07 (OK do Mayck 01:38; testes 224/224) — Leandro |
+| 2.10.0 | 2026-12-07 | aa656e7 (local) | MCK Kofre IA: botão flutuante + chat (minimizar/expandir/fechar), `/api/ia/chat` só interpreta (IA ou regras), cálculo em centavos no aparelho, contexto curto da conversa, limite 30/h, somente leitura. Sem migração. Testes focados 18/18, typecheck e build ok | pronta para upload web (OK do Mayck para publicar, 2026-12-07 20:35) — Leandro |
 
 ## 10. Como retomar (checklist para outro Hark)
 
@@ -121,5 +126,5 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 2. Ler esta ata, o `README.md` e o `CHANGELOG.md`.
 3. `npm test`, `npm run typecheck`, `npm run build` antes de qualquer commit.
 4. Subir a versão em todos os arquivos da seção 3.
-5. Push para `kofre`, deploy manual do commit no Render, conferir `/api/versao`.
+5. Push para `kofre` (ou upload web), deploy manual do commit no Render, conferir `/api/versao`.
 6. Acrescentar a linha na seção 9 e qualquer decisão nova na seção 4.
