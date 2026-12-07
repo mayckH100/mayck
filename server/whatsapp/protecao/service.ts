@@ -3,9 +3,10 @@
  * Nada aqui lança para quem envia: em dúvida, libera o envio (a proteção nunca derruba um disparo por erro interno).
  */
 import { prisma } from '../../db.js';
+import { numerosDosLids } from '../qr/authState.js';
 import type { Channel, ChannelProtection } from '@prisma/client';
 import {
-  PROTECAO_PADRAO, avaliarEnvio, avaliarSaude, erroIndicaBloqueio, inicioDoDia, limitesEfetivos, sortearIntervaloMs,
+  PROTECAO_PADRAO, RECONEXAO_TOLERADA_MS, avaliarEnvio, contarResponderam, usuarioLid, avaliarSaude, erroIndicaBloqueio, inicioDoDia, limitesEfetivos, sortearIntervaloMs,
   type Avaliacao, type ProtecaoConfig,
 } from './core.js';
 
@@ -94,6 +95,37 @@ export async function registrarEventoSaude(channelId: string, type: string, deta
   }
 }
 
+/**
+ * v1.64.1: quedas com reconexão automática. A desconexão (`desconexao`) só é registrada se o número continuar fora
+ * por mais de 60 s; se reconectar antes (`marcarReconectado`), não conta. Sessão encerrada e restrição: na hora.
+ */
+const quedasPendentes = new Map<string, { timer: ReturnType<typeof setTimeout>; caiuEm: Date; detail: string | null }>();
+let toleranciaMs = RECONEXAO_TOLERADA_MS;
+/** Somente testes: prazo de tolerância menor. */
+export function setToleranciaReconexaoMs(ms: number | null) { toleranciaMs = ms ?? RECONEXAO_TOLERADA_MS; }
+
+export function registrarQueda(channelId: string, tipo: 'desconexao' | 'sessao_encerrada' | 'restricao', detail?: string | null, now = new Date()): void {
+  if (tipo !== 'desconexao') { void registrarEventoSaude(channelId, tipo, detail, now); return; }
+  if (quedasPendentes.has(channelId)) return; // já esperando a volta desta queda
+  const timer = setTimeout(() => {
+    const q = quedasPendentes.get(channelId);
+    quedasPendentes.delete(channelId);
+    if (q) void registrarEventoSaude(channelId, 'desconexao', q.detail, q.caiuEm);
+  }, toleranciaMs);
+  timer.unref?.();
+  quedasPendentes.set(channelId, { timer, caiuEm: now, detail: detail ?? null });
+}
+
+/** Número conectou de novo: queda ainda dentro da tolerância não conta como desconexão. */
+export function marcarReconectado(channelId: string): void {
+  const q = quedasPendentes.get(channelId);
+  if (!q) return;
+  clearTimeout(q.timer);
+  quedasPendentes.delete(channelId);
+}
+
+export function quedasPendentesParaTestes(): number { return quedasPendentes.size; }
+
 const OPT_OUT_NOTE = 'Contato pediu para não receber mensagens automáticas';
 
 /** Painel "Saúde do número" de um canal. */
@@ -120,9 +152,30 @@ export async function saudeDoNumero(channel: Channel, now = new Date()) {
   const convIds = [...primeiro.keys()];
   let responderam = 0, saidas = 0;
   if (convIds.length) {
-    const ins = await prisma.message.groupBy({ by: ['conversationId'], where: { conversationId: { in: convIds }, direction: 'IN', createdAt: { gte: d7 }, NOT: { error: { startsWith: 'AUTORESPOSTA' } } }, _max: { createdAt: true } });
-    responderam = ins.filter((x) => x._max.createdAt && x._max.createdAt > primeiro.get(x.conversationId)!).length;
-    saidas = await prisma.message.count({ where: { conversationId: { in: convIds }, direction: 'INTERNAL', createdAt: { gte: d7 }, body: { startsWith: OPT_OUT_NOTE } } });
+    // v1.64.1: resposta conta pela conversa, pelo contato (conversa nova depois de encerrada) ou pelo número
+    // (resposta por LID do Baileys 7 que virou outro contato). Ver contarResponderam.
+    // v1.64.1: "NOT startsWith" sozinho também descarta error = NULL (SQL: NOT (NULL LIKE ...) = NULL), ou seja, toda
+    // resposta normal do cliente. Era a causa principal da taxa de resposta em 0%.
+    const naoAuto = { OR: [{ error: null }, { NOT: { error: { startsWith: 'AUTORESPOSTA' } } }] };
+    const [insConv, insCanal] = await Promise.all([
+      prisma.message.findMany({ where: { conversationId: { in: convIds }, direction: 'IN', createdAt: { gte: d7 }, ...naoAuto }, select: { conversationId: true, createdAt: true }, take: 10000 }),
+      prisma.message.findMany({ where: { channelId: channel.id, direction: 'IN', createdAt: { gte: d7 }, ...naoAuto }, select: { conversationId: true, createdAt: true }, take: 10000 }),
+    ]);
+    const ins = [...insConv, ...insCanal];
+    const convs = await prisma.conversation.findMany({ where: { id: { in: [...new Set([...convIds, ...ins.map((m) => m.conversationId)])] } }, select: { id: true, contactId: true } });
+    const contatoDaConv = new Map(convs.map((c) => [c.id, c.contactId]));
+    const contatos = await prisma.contact.findMany({ where: { id: { in: [...new Set(convs.map((c) => c.contactId))] } }, select: { id: true, waId: true } });
+    const waIdDo = new Map(contatos.map((c) => [c.id, c.waId]));
+    const lids = contatos.map((c) => usuarioLid(c.waId)).filter((x): x is string => !!x);
+    const lidParaNumero = qr && lids.length ? await numerosDosLids(channel.id, lids) : new Map<string, string>();
+    const info = (conversationId: string) => { const contactId = contatoDaConv.get(conversationId) ?? null; return { contactId, waId: contactId ? waIdDo.get(contactId) ?? null : null }; };
+    const r = contarResponderam(
+      convIds.map((id) => ({ conversationId: id, primeiroEm: primeiro.get(id)!, ...info(id) })),
+      ins.map((m) => ({ conversationId: m.conversationId, em: m.createdAt, ...info(m.conversationId) })),
+      lidParaNumero,
+    );
+    responderam = r.responderam;
+    saidas = await prisma.message.count({ where: { conversationId: { in: [...new Set([...convIds, ...r.conversasDasRespostas])] }, direction: 'INTERNAL', createdAt: { gte: d7 }, body: { startsWith: OPT_OUT_NOTE } } });
   }
   const ev7 = eventos.filter((e) => e.createdAt >= d7);
   // v1.45.0: aquecimento ativo (conversas entre os números da própria empresa) aparece separado e não entra nas taxas.

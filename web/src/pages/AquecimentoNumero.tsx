@@ -26,9 +26,10 @@ export function AquecimentoNumero({ c, admin }: { c: any; admin: boolean }) {
       <div className="row between" style={{ gap: 8, flexWrap: 'wrap' }}>
         <strong>🔥 Aquecimento do número</strong>
         <span className={`badge ${ligado ? (s.rodando ? 'green' : 'amber') : ''}`}>
-          {!ligado ? 'Desligado' : s.motivo === 'concluido' ? 'Concluído' : s.rodando ? 'Aquecendo' : 'Pausado'}
+          {!ligado ? 'Desligado' : s.motivo === 'concluido' ? 'Concluído' : s.rodando ? 'Aquecendo' : s.motivo === 'risco' ? 'Pausado: Risco' : s.motivo === 'sem_par' ? 'Sem par' : 'Pausado'}
         </span>
       </div>
+      {ligado && s.emRiscoAssumido && <div className="alert warn small" role="status">⚠️ Aquecendo mesmo em Risco (risco assumido pela empresa), no volume do nível Leve.</div>}
       {ligado && s.dia && s.motivo !== 'concluido' && (
         <div className="grid g4" style={{ gap: 8 }}>
           <div className="stat" title="Dia do aquecimento"><div className="l">Dia</div><div className="v" style={{ fontSize: 18 }}>{s.dia}<span className="muted" style={{ fontSize: 12 }}> de {s.dias}</span></div></div>
@@ -70,7 +71,7 @@ function AquecimentoModal({ c, s, admin, onClose, onSaved }: { c: any; s: any; a
         <p className="small muted" style={{ margin: 0 }}>
           Como funciona: este número troca mensagens casuais com os <strong>seus outros números conectados</strong> (e, se quiser, com até 5 números seus cadastrados abaixo), com ida e volta, “digitando…”, leitura e às vezes uma reação.
           Começa com 10 a 15 mensagens no 1º dia e sobe até 60 a 80 por dia no fim, só dentro do horário escolhido, com intervalos longos e aleatórios. Essas mensagens não aparecem no Inbox, não acionam a IA nem os fluxos e não entram nos relatórios.
-          Se o número cair para <strong>Risco</strong> ou desconectar, o aquecimento pausa sozinho.
+          Se o número cair para <strong>Risco</strong> ou desconectar, o aquecimento pausa sozinho (em Risco, a não ser que você ligue “assumo o risco” mais abaixo).
         </p>
         {s.pares.length === 0 && <div className="alert warn small">Você tem só este número por QR. Conecte outro número da empresa em Canais ou cadastre um número seu abaixo para o aquecimento ter com quem conversar.</div>}
         {s.pares.length > 0 && conectadosPares === 0 && <div className="alert warn small">Nenhum dos seus outros números está conectado agora. O aquecimento espera um deles conectar.</div>}
@@ -105,8 +106,44 @@ function AquecimentoModal({ c, s, admin, onClose, onSaved }: { c: any; s: any; a
           )}
         </fieldset>
       </form>
+      <RiscoAssumido c={c} s={s} admin={admin} onSaved={onSaved} />
       <NumerosExtras admin={admin} />
     </Modal>
+  );
+}
+
+const AVISO_RISCO = 'Aquecer mesmo em Risco?\n\nO número está (ou pode ficar) em nível Risco na Saúde do número. Continuar aquecendo assim pode fazer o WhatsApp RESTRINGIR ou BANIR o número.\n\nA decisão é da sua empresa: a MCK não se responsabiliza por restrição, bloqueio ou banimento do número.\n\nPor segurança, em Risco o volume fica sempre no nível Leve (10 a 15 mensagens por dia). Você pode desligar quando quiser.';
+
+/** v1.64.1: "Aquecer mesmo em Risco (assumo o risco)" — liga/desliga a qualquer momento, neste número ou em todos. */
+function RiscoAssumido({ c, s, admin, onSaved }: { c: any; s: any; admin: boolean; onSaved: () => void }) {
+  const [todos, setTodos] = useState(false);
+  const [aceito, setAceito] = useState<boolean>(!!s.config.riskAccepted);
+  const { busy, run } = useAction();
+  const enviar = (riskAccepted: boolean) => {
+    if (riskAccepted && !confirm(AVISO_RISCO)) return;
+    run(() => put(`/channels/${c.id}/aquecimento/risco`, { riskAccepted, todos, ...(riskAccepted ? { confirm: true } : {}) }),
+      riskAccepted ? (todos ? 'Risco assumido em todos os números' : 'Risco assumido neste número') : (todos ? 'Opção de risco desligada em todos os números' : 'Opção de risco desligada'))
+      .then((r: any) => { if (r) { setAceito(!!r.config?.riskAccepted); onSaved(); } });
+  };
+  return (
+    <div className="stack small" style={{ gap: 6, borderTop: '1px solid var(--line, #e5e7eb)', paddingTop: 8 }}>
+      <strong>⚠️ Número em Risco</strong>
+      {s.nivelSaude === 'RISCO' && !aceito && <div className="alert warn small">Este número está em <strong>Risco</strong> na Saúde do número, por isso o aquecimento está pausado.</div>}
+      <p className="muted" style={{ margin: 0 }}>Normalmente o aquecimento pausa quando o número cai para Risco. Se você preferir continuar mesmo assim, ligue a opção abaixo. Em Risco, o volume fica sempre no nível Leve. Você pode ligar e desligar quando quiser.</p>
+      <fieldset disabled={!admin || busy} className="stack" style={{ gap: 6, border: 0, padding: 0, margin: 0 }} title={admin ? undefined : 'Só Proprietário ou Administrador pode alterar'}>
+        <label className="row" style={{ gap: 6, alignItems: 'flex-start' }}>
+          <input type="checkbox" checked={aceito} onChange={(e) => enviar(e.target.checked)} />
+          <span><strong>Aquecer mesmo em Risco (assumo o risco)</strong>{aceito ? <span className="badge amber" style={{ marginLeft: 6 }}>ligado</span> : null}</span>
+        </label>
+        <label className="row small" style={{ gap: 6 }}><input type="checkbox" checked={todos} onChange={(e) => setTodos(e.target.checked)} /> Aplicar a todos os números da empresa (ao ligar ou desligar)</label>
+        {todos && admin && (
+          <div className="row" style={{ gap: 6, flexWrap: 'wrap' }}>
+            <button type="button" className="btn sm" onClick={() => enviar(true)}>Ligar em todos os números</button>
+            <button type="button" className="btn sm" onClick={() => enviar(false)}>Desligar em todos os números</button>
+          </div>
+        )}
+      </fieldset>
+    </div>
   );
 }
 

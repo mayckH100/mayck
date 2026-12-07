@@ -194,10 +194,70 @@ export function avaliarSaude(d: DadosSaude): Saude {
   return { nivel, rotulo: NIVEL_ROTULO[nivel], taxaResposta, taxaSaida, motivos: [...risco, ...atencao], dicas: [...dicas] };
 }
 
+// ---------- Taxa de resposta (v1.64.1) ----------
+
+/** Usuário do LID ("123@lid" → "123"); null se o waId não for LID. */
+export function usuarioLid(waId: string | null | undefined): string | null {
+  const m = String(waId ?? '').match(/^(\d{1,30})(?::\d+)?@(?:hosted\.)?lid$/);
+  return m ? m[1] : null;
+}
+
+/** Chave de número para comparar contatos: só dígitos, sem o 9º dígito do Brasil. LID vira o número mapeado (ou null). */
+export function chaveNumero(waId: string | null | undefined, lidParaNumero: Map<string, string>): string | null {
+  const lid = usuarioLid(waId);
+  const d = lid ? (lidParaNumero.get(lid) ?? '') : String(waId ?? '').includes('@') ? String(waId).split('@')[0].split(':')[0].replace(/\D/g, '') : String(waId ?? '').replace(/\D/g, '');
+  if (d.length < 8) return null;
+  return d.startsWith('55') && d.length === 13 && d[4] === '9' ? d.slice(0, 4) + d.slice(5) : d;
+}
+
+export interface EnvioEmMassaConv { conversationId: string; contactId: string | null; waId: string | null; primeiroEm: Date }
+export interface RespostaRecebida { conversationId: string; contactId: string | null; waId: string | null; em: Date }
+
+/**
+ * Conversas com envio em massa que tiveram resposta do contato depois do 1º envio. A resposta conta quando chega:
+ * (1) na mesma conversa; (2) do mesmo contato em outra conversa deste número (ex.: a conversa do disparo foi encerrada);
+ * (3) de um contato identificado só pelo LID (Baileys 7, "...@lid") cujo número mapeado é o do contato do disparo.
+ * Antes da v1.64.1 só valia (1): resposta por LID criava outro contato/conversa e a taxa ficava em 0%.
+ */
+export function contarResponderam(bulk: EnvioEmMassaConv[], respostas: RespostaRecebida[], lidParaNumero: Map<string, string> = new Map()): { responderam: number; conversasDasRespostas: string[] } {
+  const ultimaPorConv = new Map<string, Date>(), ultimaPorContato = new Map<string, Date>(), ultimaPorNumero = new Map<string, Date>();
+  const convPorNumero = new Map<string, Set<string>>(), convPorContato = new Map<string, Set<string>>();
+  const maior = (m: Map<string, Date>, k: string, d: Date) => { const v = m.get(k); if (!v || d > v) m.set(k, d); };
+  const junta = (m: Map<string, Set<string>>, k: string, c: string) => { if (!m.has(k)) m.set(k, new Set()); m.get(k)!.add(c); };
+  for (const r of respostas) {
+    maior(ultimaPorConv, r.conversationId, r.em);
+    if (r.contactId) { maior(ultimaPorContato, r.contactId, r.em); junta(convPorContato, r.contactId, r.conversationId); }
+    const k = chaveNumero(r.waId, lidParaNumero);
+    if (k) { maior(ultimaPorNumero, k, r.em); junta(convPorNumero, k, r.conversationId); }
+  }
+  let responderam = 0;
+  const convs = new Set<string>();
+  for (const b of bulk) {
+    const k = chaveNumero(b.waId, lidParaNumero);
+    const datas = [ultimaPorConv.get(b.conversationId), b.contactId ? ultimaPorContato.get(b.contactId) : undefined, k ? ultimaPorNumero.get(k) : undefined];
+    if (datas.some((d) => d && d > b.primeiroEm)) {
+      responderam++;
+      for (const c of [...(b.contactId ? convPorContato.get(b.contactId) ?? [] : []), ...(k ? convPorNumero.get(k) ?? [] : [])]) convs.add(c);
+    }
+  }
+  return { responderam, conversasDasRespostas: [...convs] };
+}
+
 /** Erro de envio que indica bloqueio pelo contato, número sem WhatsApp ou recusa do WhatsApp. */
 export function erroIndicaBloqueio(erro: string | null | undefined): boolean {
   if (!erro) return false;
   return /bloque|blocked|not.{0,10}whatsapp|sem whatsapp|não tem whatsapp|forbidden|\b403\b|spam|restri/i.test(erro);
+}
+
+/**
+ * v1.64.1: queda que se recupera sozinha em até 60 s (sessão instável 500, stream errored 515, restartRequired,
+ * rede) não é desconexão para a Saúde do número. Só conta a `desconexao` que continua fora depois desse prazo.
+ * Sessão encerrada (401) e restrição (403) contam sempre, na hora.
+ */
+export const RECONEXAO_TOLERADA_MS = 60_000;
+export function contaComoDesconexao(tipo: 'desconexao' | 'sessao_encerrada' | 'restricao', caiuEm: Date, voltouEm: Date | null): boolean {
+  if (tipo !== 'desconexao') return true;
+  return voltouEm === null || voltouEm.getTime() - caiuEm.getTime() > RECONEXAO_TOLERADA_MS;
 }
 
 /** Classifica uma desconexão do Baileys pelo código (null = não é desconexão relevante: deploy, reinício, QR expirado). */

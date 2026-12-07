@@ -18,7 +18,7 @@ import type { Channel } from '@prisma/client';
 import { DISARM_DOWN_ALERT } from '../whatsapp/downAlerts.js';
 import { saudeDoNumero, resetProtecaoState } from '../whatsapp/protecao/service.js';
 import { PROTECAO_FAIXAS } from '../whatsapp/protecao/core.js';
-import { statusAquecimento, cancelarConversas } from '../whatsapp/aquecimento/service.js';
+import { statusAquecimento, cancelarConversas, definirRiscoAssumido } from '../whatsapp/aquecimento/service.js';
 import { AQUECIMENTO_FAIXAS, MAX_NUMEROS_EXTRAS, soDigitos, mesmoNumero } from '../whatsapp/aquecimento/core.js';
 
 /** "Nome do WhatsApp": limpo (sem caracteres invisíveis/HTML), 1 a 40 caracteres. */
@@ -287,6 +287,35 @@ channelsRouter.put('/:id/aquecimento', requireRole('OWNER', 'ADMIN'), ah(async (
   if (body.enabled === false) await cancelarConversas(c.id);
   await audit(req, 'channel.aquecimento', { entity: 'channel', entityId: c.id, meta: { antes: atual ? { enabled: atual.enabled, days: atual.days, startHour: atual.startHour, endHour: atual.endHour } : null, depois: body } });
   res.json(await statusAquecimento(c));
+}));
+
+const riscoSchema = z.object({
+  /** Ligar (true) ou desligar (false) "Aquecer mesmo em Risco (assumo o risco)". */
+  riskAccepted: z.boolean(),
+  /** Aplicar a todos os números QR da empresa (senão, só a este). */
+  todos: z.boolean().optional(),
+  /** Ao ligar, a empresa confirma que leu o aviso (confirm() na tela). Desligar não precisa. */
+  confirm: z.boolean().optional(),
+}).strict();
+
+/**
+ * v1.64.1: liga/desliga "Aquecer mesmo em Risco (assumo o risco)" neste número ou em todos os números QR da empresa.
+ * Só Proprietário/Administrador; ligar exige confirmação; desligar vale na hora e cancela conversas pendentes
+ * dos números que voltam a ficar bloqueados por Risco. Auditado (channel.aquecimento) nos dois sentidos.
+ */
+channelsRouter.put('/:id/aquecimento/risco', requireRole('OWNER', 'ADMIN'), ah(async (req, res) => {
+  const body = riscoSchema.parse(req.body);
+  const c = await canalVisivel(req);
+  if (!isQrChannel(c)) throw badRequest('O aquecimento ativo é só para números conectados por QR code.');
+  if (body.riskAccepted && body.confirm !== true) throw badRequest('Confirme que você assume o risco: o WhatsApp pode restringir ou banir o número, e a MCK não se responsabiliza.');
+  const ids = body.todos
+    ? (await prisma.channel.findMany({ where: { orgId: c.orgId, provider: 'whatsapp_qr' }, select: { id: true }, orderBy: { createdAt: 'asc' } })).map((x) => x.id)
+    : [c.id];
+  const r = await definirRiscoAssumido(c.orgId, ids, body.riskAccepted, req.auth?.userId ?? null);
+  for (const id of ids) {
+    await audit(req, 'channel.aquecimento', { entity: 'channel', entityId: id, meta: { riskAccepted: body.riskAccepted, todos: !!body.todos, conversasCanceladas: r.cancelados.includes(id) } });
+  }
+  res.json({ ...(await statusAquecimento(c)), alterados: r.alterados.length });
 }));
 
 /** Verifica as credenciais consultando a Graph API de verdade. Só aqui o canal vira CONNECTED. */

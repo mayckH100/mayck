@@ -2,7 +2,7 @@ import makeWASocket, {
   Browsers, DisconnectReason, fetchLatestBaileysVersion, makeCacheableSignalKeyStore, jidNormalizedUser,
   type AnyMessageContent, type WAMessage, type WAMessageUpdate, type ConnectionState, type WAVersion, type GroupMetadata,
 } from '@whiskeysockets/baileys';
-import { registrarEventoSaude } from '../protecao/service.js';
+import { registrarQueda, marcarReconectado } from '../protecao/service.js';
 import { tipoEventoDesconexao } from '../protecao/core.js';
 import QRCode from 'qrcode';
 import { prisma } from '../../db.js';
@@ -459,6 +459,7 @@ class QrSessionManager {
       const jid = s.sock?.user?.id ?? null;
       const num = jidToNumber(jid);
       s.status = 'CONNECTED';
+      marcarReconectado(s.channelId);
       s.qr = null; s.qrDataUrl = null; s.attempts = 0; s.lastError = null;
       s.phone = num ? `+${num}` : null;
       await this.persist(s.channelId, { status: 'CONNECTED', waJid: jid, displayPhone: s.phone ?? undefined, connectedAt: new Date(), lastError: null, lastCheckedAt: new Date() });
@@ -476,7 +477,8 @@ class QrSessionManager {
       if (s.stopped) return;
       // v1.42.0: saúde do número — guarda desconexões, sessão encerrada pelo celular e restrição do WhatsApp.
       const tipo = s.status === 'QR_PENDING' ? null : tipoEventoDesconexao(code);
-      if (tipo) void registrarEventoSaude(s.channelId, tipo, `${err?.message ?? 'motivo desconhecido'}${code ? ` (código ${code})` : ''}`);
+      // v1.64.1: queda que volta sozinha em até 60 s (500, 515, rede) não conta; sessão encerrada/restrição contam na hora.
+      if (tipo) registrarQueda(s.channelId, tipo, `${err?.message ?? 'motivo desconhecido'}${code ? ` (código ${code})` : ''}`);
       if (code === DisconnectReason.loggedOut) {
         await this.handleLoggedOut(s, 'Sessão encerrada pelo celular (aparelho desconectado). Conecte de novo pelo QR code.');
         return;

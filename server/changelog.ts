@@ -21,6 +21,17 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.64.1',
+    data: '07/12/2026',
+    titulo: 'Aquecimento do número: opção de aquecer mesmo em Risco e status mais claro',
+    itens: [
+      'No 🔥 Aquecer número, nova opção "Aquecer mesmo em Risco (assumo o risco)": o número continua aquecendo mesmo em nível Risco, sempre no volume mais leve. Liga e desliga quando quiser, em um número ou em todos os números da empresa de uma vez.',
+      'O cartão do aquecimento agora mostra "Pausado: Risco" ou "Sem par" quando o aquecimento está parado, em vez de "Aquecendo".',
+      'A taxa de resposta da Saúde do número passou a contar as respostas dos clientes corretamente, inclusive de quem responde por um novo atendimento ou pelo novo formato de identificação do WhatsApp.',
+      'Quedas rápidas em que o número reconecta sozinho em até 1 minuto não contam mais como desconexão na Saúde do número.',
+    ],
+  },
+  {
     versao: '1.64.0',
     data: '06/12/2026',
     titulo: 'Editar e excluir contas no Financeiro',

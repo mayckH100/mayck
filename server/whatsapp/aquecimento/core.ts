@@ -15,10 +15,12 @@ export interface AquecimentoConfig {
   allowAsPeer: boolean;
   useAi: boolean;
   useExtras: boolean;
+  /** v1.64.1: "Aquecer mesmo em Risco (assumo o risco)". */
+  riskAccepted: boolean;
 }
 
 export const AQUECIMENTO_PADRAO: AquecimentoConfig = {
-  enabled: false, days: 14, startHour: 8, endHour: 21, peerChannelIds: [], allowAsPeer: true, useAi: true, useExtras: true,
+  enabled: false, days: 14, startHour: 8, endHour: 21, peerChannelIds: [], allowAsPeer: true, useAi: true, useExtras: true, riskAccepted: false,
 };
 
 export const AQUECIMENTO_FAIXAS = { days: [3, 30], startHour: [6, 22], endHour: [7, 23] } as const;
@@ -145,29 +147,41 @@ export const MOTIVO_TEXTO: Record<MotivoParada, string> = {
   concluido: 'Aquecimento concluído.',
   fora_horario: 'Fora do horário do aquecimento.',
   desconectado: 'Pausado: número desconectado. Volta sozinho quando reconectar.',
-  risco: 'Pausado: o número está em nível Risco na Saúde do número. Volta sozinho quando o nível melhorar.',
+  risco: 'Pausado: Risco. O número está em nível Risco na Saúde do número e volta sozinho quando o nível melhorar. Se preferir continuar mesmo assim, abra o 🔥 e ligue “Aquecer mesmo em Risco (assumo o risco)”.',
   assinatura: 'Pausado: assinatura do MCKBOT inativa.',
   meta: 'Meta de hoje cumprida. Continua amanhã.',
   sem_par: 'Esperando um par: conecte outro número da empresa (ou cadastre um número próprio extra).',
 };
 
+/**
+ * v1.64.1: número em Risco bloqueia o aquecimento, a menos que a empresa tenha ligado "assumo o risco".
+ * Com a opção ligada, o volume volta para o nível Leve (faixa do dia 1), qualquer que seja o dia: segurança.
+ */
+export function bloqueadoPorRisco(nivel: string | null | undefined, riskAccepted: boolean | null | undefined): boolean {
+  return nivel === 'RISCO' && !riskAccepted;
+}
+export function diaDeVolume(dia: number, nivel: string | null | undefined, riskAccepted: boolean | null | undefined): number {
+  return nivel === 'RISCO' && riskAccepted ? 1 : dia;
+}
+
 /** Pode este número iniciar/enviar uma mensagem de aquecimento agora? (ordem = prioridade do motivo mostrado) */
 export function decidirAquecimento(a: {
-  ambienteLigado: boolean; cfg: Pick<AquecimentoConfig, 'enabled' | 'days' | 'startHour' | 'endHour'>; inicio: Date; now: Date;
+  ambienteLigado: boolean; cfg: Pick<AquecimentoConfig, 'enabled' | 'days' | 'startHour' | 'endHour'> & { riskAccepted?: boolean }; inicio: Date; now: Date;
   conectado: boolean; nivel: 'BOM' | 'ATENCAO' | 'RISCO' | null; assinaturaAtiva: boolean; enviadosHoje: number; temPar: boolean;
-}): { pode: true; dia: number; meta: number } | { pode: false; motivo: MotivoParada; dia: number | null } {
+}): { pode: true; dia: number; diaVolume: number; meta: number } | { pode: false; motivo: MotivoParada; dia: number | null } {
   if (!a.ambienteLigado) return { pode: false, motivo: 'ambiente', dia: null };
   if (!a.cfg.enabled) return { pode: false, motivo: 'desligado', dia: null };
   const dia = diaAtivo(a.inicio, a.now);
   if (dia > a.cfg.days) return { pode: false, motivo: 'concluido', dia };
   if (!a.conectado) return { pode: false, motivo: 'desconectado', dia };
-  if (a.nivel === 'RISCO') return { pode: false, motivo: 'risco', dia };
+  if (bloqueadoPorRisco(a.nivel, a.cfg.riskAccepted)) return { pode: false, motivo: 'risco', dia };
   if (!a.assinaturaAtiva) return { pode: false, motivo: 'assinatura', dia };
   if (!dentroDaJanela(a.now, a.cfg.startHour, a.cfg.endHour)) return { pode: false, motivo: 'fora_horario', dia };
-  const fx = faixaDoDia(dia, a.cfg.days)!;
+  const diaVolume = diaDeVolume(dia, a.nivel, a.cfg.riskAccepted);
+  const fx = faixaDoDia(diaVolume, a.cfg.days)!;
   if (a.enviadosHoje >= fx.max) return { pode: false, motivo: 'meta', dia };
   if (!a.temPar) return { pode: false, motivo: 'sem_par', dia };
-  return { pode: true, dia, meta: fx.max };
+  return { pode: true, dia, diaVolume, meta: fx.max };
 }
 
 // ---------- Frases ----------

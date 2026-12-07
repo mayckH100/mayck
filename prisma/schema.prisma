@@ -307,6 +307,12 @@ model WarmupConfig {
   /// Motivo da pausa automática (risco, desconectado...). Vazio = rodando.
   pausedReason   String?
   pausedAt       DateTime?
+  /// v1.64.1: "Aquecer mesmo em Risco (assumo o risco)": o número aquece (e serve de par) mesmo em nível Risco,
+  /// sempre com o volume do nível Leve (dia 1). Só Proprietário/Administrador liga ou desliga.
+  riskAccepted   Boolean   @default(false)
+  riskAcceptedAt DateTime?
+  /// Id do usuário que ligou a opção.
+  riskAcceptedBy String?
   updatedAt      DateTime  @updatedAt
 
   @@index([orgId])

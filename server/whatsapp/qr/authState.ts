@@ -141,3 +141,26 @@ export async function useDbAuthState(channelId: string): Promise<{ state: Authen
     saveCreds: () => serialize(channelId, () => upsert(channelId, CREDS, '', state.creds)),
   };
 }
+
+/**
+ * v1.64.1: número (dígitos) de cada LID pelo mapeamento LID→número que o Baileys 7 guarda no estado do canal
+ * (tipo "lid-mapping", chave "<lid>_reverse"). Serve mesmo com o número desconectado e para mapeamentos que só
+ * chegaram depois da mensagem. LIDs sem mapeamento ficam de fora. Nunca lança.
+ */
+export async function numerosDosLids(channelId: string, lidUsers: string[]): Promise<Map<string, string>> {
+  const out = new Map<string, string>();
+  const ids = [...new Set(lidUsers.filter(Boolean))];
+  if (!ids.length) return out;
+  try {
+    for (let i = 0; i < ids.length; i += 500) {
+      const rows = await prisma.waAuthState.findMany({ where: { channelId, type: 'lid-mapping', keyId: { in: ids.slice(i, i + 500).map((l) => `${l}_reverse`) } } });
+      for (const r of rows) {
+        try {
+          const pn = String(open(r.dataEnc) ?? '').replace(/\D/g, '');
+          if (pn) out.set(r.keyId.replace(/_reverse$/, ''), pn);
+        } catch { /* ilegível: ignora */ }
+      }
+    }
+  } catch { /* sem mapeamento: segue sem */ }
+  return out;
+}

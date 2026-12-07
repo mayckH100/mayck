@@ -21,7 +21,7 @@ import { aiChat } from '../../ai/core.js';
 import { mckQuotaStatus } from '../../ai/mckQuota.js';
 import {
   AQUECIMENTO_PADRAO, DIAS_NUMERO_NOVO, MOTIVO_TEXTO, REACOES, TEMAS,
-  atrasoRespostaMs, conversaLocal, decidirAquecimento, destinoPermitido, diaAtivo, faixaDoDia, mensagemAvulsaLocal,
+  atrasoRespostaMs, bloqueadoPorRisco, conversaLocal, decidirAquecimento, diaDeVolume, destinoPermitido, diaAtivo, faixaDoDia, mensagemAvulsaLocal,
   mesmoNumero, metaDoDia, msAteFimDaJanela, proximoInicioDaJanela, proximoIntervaloMs, relogio, soDigitos,
   tempoDigitandoAquecimentoMs, validarRoteiroIa, type AquecimentoConfig, type MotivoParada,
 } from './core.js';
@@ -49,7 +49,7 @@ export function configDe(row: WarmupConfig | null): AquecimentoConfig {
   return {
     enabled: row.enabled, days: row.days, startHour: row.startHour, endHour: row.endHour,
     peerChannelIds: row.peerChannelIds.split(',').map((s) => s.trim()).filter(Boolean),
-    allowAsPeer: row.allowAsPeer, useAi: row.useAi, useExtras: row.useExtras,
+    allowAsPeer: row.allowAsPeer, useAi: row.useAi, useExtras: row.useExtras, riskAccepted: !!row.riskAccepted,
   };
 }
 
@@ -71,14 +71,18 @@ const inicioDe = (row: WarmupConfig | null, channel: Pick<Channel, 'createdAt'>)
 const enviadasDesde = (channelId: string, desde: Date) =>
   prisma.warmupMessage.count({ where: { channelId, direction: 'OUT', kind: 'text', createdAt: { gte: desde } } });
 
-/** Teto de hoje para um número que vai mandar uma resposta (em aquecimento: máximo da faixa; só ajudando: 80). */
-async function tetoHoje(channel: CanalQr, now: Date): Promise<number> {
+/**
+ * Teto de hoje para um número que vai mandar uma resposta (em aquecimento: máximo da faixa; só ajudando: 80).
+ * v1.64.1: em Risco com "assumo o risco" ligado, o teto é o do nível Leve (dia 1), por segurança.
+ */
+async function tetoHoje(channel: CanalQr, now: Date, nivel?: string | null): Promise<number> {
   const row = await prisma.warmupConfig.findUnique({ where: { channelId: channel.id } });
   const cfg = configDe(row);
   if (cfg.enabled) {
-    const fx = faixaDoDia(diaAtivo(inicioDe(row, channel), now), cfg.days);
+    const fx = faixaDoDia(diaDeVolume(diaAtivo(inicioDe(row, channel), now), nivel, cfg.riskAccepted), cfg.days);
     if (fx) return fx.max;
   }
+  if (nivel === 'RISCO' && cfg.riskAccepted) return faixaDoDia(1, cfg.days)?.max ?? TETO_PAR;
   return TETO_PAR;
 }
 
@@ -239,9 +243,10 @@ async function podeResponder(c: CanalQr, now: Date, nivelDe: (c: CanalQr) => Pro
   const cfg = configDe(await prisma.warmupConfig.findUnique({ where: { channelId: c.id } }));
   const { hora } = relogio(now);
   if (hora < cfg.startHour || hora >= cfg.endHour) return 'fora_horario';
-  if ((await nivelDe(c)) === 'RISCO') return 'risco';
+  const nivel = await nivelDe(c);
+  if (bloqueadoPorRisco(nivel, cfg.riskAccepted)) return 'risco';
   if (!(await isProductActive(c.orgId, 'MCKBOT').catch(() => false))) return 'assinatura';
-  if ((await enviadasDesde(c.id, relogio(now).inicioDoDia)) >= (await tetoHoje(c, now))) return 'meta';
+  if ((await enviadasDesde(c.id, relogio(now).inicioDoDia)) >= (await tetoHoje(c, now, nivel))) return 'meta';
   return null;
 }
 
@@ -256,6 +261,7 @@ export async function tickAquecimento(now = new Date()): Promise<AquecimentoAcao
     if (!niveis.has(c.id)) {
       const full = await prisma.channel.findUnique({ where: { id: c.id } });
       niveis.set(c.id, full ? (await saudeDoNumero(full, now).catch(() => null))?.nivel ?? 'BOM' : 'BOM');
+      nivelCache.set(c.id, { nivel: niveis.get(c.id)!, at: Date.now() }); // o cartão aproveita o nível recém-calculado
     }
     return niveis.get(c.id)!;
   };
@@ -327,7 +333,7 @@ export async function tickAquecimento(now = new Date()): Promise<AquecimentoAcao
       out.push({ channelId: ch.id, acao: m });
       continue;
     }
-    const meta = metaDoDia(ch.id, relogio(now).data, d.dia, cfg.days);
+    const meta = metaDoDia(ch.id, relogio(now).data, d.diaVolume, cfg.days);
     if (enviadosHoje >= meta) { await agendar(amanha(), null); out.push({ channelId: ch.id, acao: 'meta' }); continue; }
     const faltam = meta - enviadosHoje;
     const proximo = () => new Date(now.getTime() + proximoIntervaloMs({ faltam: Math.max(0, faltam - 1), msRestantes: msAteFimDaJanela(now, cfg.startHour, cfg.endHour), rand: random }));
@@ -366,7 +372,7 @@ export async function tickAquecimento(now = new Date()): Promise<AquecimentoAcao
   return out;
 }
 
-/** Pares disponíveis agora: outros números QR da empresa (conectados, sem Risco, permitindo ser par, abaixo do teto) e extras. */
+/** Pares disponíveis agora: outros números QR da empresa (conectados, sem Risco ou com risco assumido, permitindo ser par, abaixo do teto) e extras. */
 async function paresDe(ch: CanalQr, cfg: AquecimentoConfig, now: Date, nivelDe: (c: CanalQr) => Promise<string>): Promise<{ canais: CanalQr[]; extras: string[] }> {
   const outros = await prisma.channel.findMany({
     where: { orgId: ch.orgId, provider: PROVIDER_QR, id: { not: ch.id } },
@@ -383,8 +389,10 @@ async function paresDe(ch: CanalQr, cfg: AquecimentoConfig, now: Date, nivelDe: 
     const r = configs.get(o.id);
     if (r && !r.allowAsPeer) continue;
     if (await prisma.warmupExchange.findFirst({ where: { status: ABERTA, OR: [{ initiatorChannelId: o.id }, { peerChannelId: o.id }] }, select: { id: true } })) continue;
-    if ((await nivelDe(o)) === 'RISCO') continue;
-    if ((await enviadasDesde(o.id, relogio(now).inicioDoDia)) >= (await tetoHoje(o, now))) continue;
+    // v1.64.1: par em Risco só entra se ele mesmo tiver "assumo o risco" ligado.
+    const nivel = await nivelDe(o);
+    if (bloqueadoPorRisco(nivel, r?.riskAccepted)) continue;
+    if ((await enviadasDesde(o.id, relogio(now).inicioDoDia)) >= (await tetoHoje(o, now, nivel))) continue;
     canais.push(o);
   }
   const extras = cfg.useExtras ? (await prisma.warmupExtraNumber.findMany({ where: { orgId: ch.orgId }, select: { phone: true } })).map((e) => e.phone).filter((p) => !mesmoNumero(p, meu)) : [];
@@ -392,6 +400,18 @@ async function paresDe(ch: CanalQr, cfg: AquecimentoConfig, now: Date, nivelDe: 
 }
 
 // ---------- Tela ----------
+
+/** v1.64.1: nível da Saúde do número para o cartão (cache de 60 s por número: a tela consulta a cada minuto). */
+const nivelCache = new Map<string, { nivel: string; at: number }>();
+export function resetNivelCacheAquecimento() { nivelCache.clear(); }
+async function nivelAtual(channelId: string, now: Date): Promise<string> {
+  const c = nivelCache.get(channelId);
+  if (c && Math.abs(Date.now() - c.at) < 60_000) return c.nivel;
+  const full = await prisma.channel.findUnique({ where: { id: channelId } });
+  const nivel = full ? (await saudeDoNumero(full, now).catch(() => null))?.nivel ?? 'BOM' : 'BOM';
+  nivelCache.set(channelId, { nivel, at: Date.now() });
+  return nivel;
+}
 
 /** Status do aquecimento ativo para o cartão do número em Canais. */
 export async function statusAquecimento(channel: Channel, now = new Date()) {
@@ -410,28 +430,43 @@ export async function statusAquecimento(channel: Channel, now = new Date()) {
     prisma.warmupExchange.count({ where: { OR: [{ initiatorChannelId: channel.id }, { peerChannelId: channel.id }], createdAt: { gte: diaIni } } }),
   ]);
   const dia = cfg.enabled ? diaAtivo(inicio, now) : null;
-  const fx = dia ? faixaDoDia(dia, cfg.days) : null;
   const conectado = qrManager.isConnected(channel.id) || channel.status === 'CONNECTED';
-  const pares = outros.map((o) => ({ id: o.id, nome: o.name, numero: o.displayPhone, conectado: qrManager.isConnected(o.id) || o.status === 'CONNECTED', escolhido: !cfg.peerChannelIds.length || cfg.peerChannelIds.includes(o.id) }));
-  const temPar = pares.some((p) => p.escolhido && p.conectado) || (cfg.useExtras && extras > 0);
+  // v1.64.1: nível ao vivo da Saúde do número (antes o cartão só via a pausa gravada e mostrava "Aquecendo" em Risco).
+  const ativo = qr && cfg.enabled && aquecimentoNoAmbiente() && !!dia && dia <= cfg.days;
+  const nivelSaude = ativo && conectado ? await nivelAtual(channel.id, now) : null;
+  const diaVolume = dia ? diaDeVolume(dia, nivelSaude, cfg.riskAccepted) : null;
+  const fx = diaVolume ? faixaDoDia(diaVolume, cfg.days) : null;
+  const cfgOutros = new Map((ativo ? await prisma.warmupConfig.findMany({ where: { channelId: { in: outros.map((o) => o.id) } } }) : []).map((r) => [r.channelId, r]));
+  const pares = outros.map((o) => ({ id: o.id, nome: o.name, numero: o.displayPhone, conectado: qrManager.isConnected(o.id) || o.status === 'CONNECTED', escolhido: !cfg.peerChannelIds.length || cfg.peerChannelIds.includes(o.id), apto: false }));
+  // Par apto: escolhido, conectado, aceita ser par e (fora de Risco ou com risco assumido por ele). Só calcula se precisa.
+  let temPar = cfg.useExtras && extras > 0;
+  for (const p of pares) {
+    const r = cfgOutros.get(p.id);
+    if (!ativo || !p.escolhido || !p.conectado || (r && !r.allowAsPeer)) continue;
+    p.apto = !!r?.riskAccepted || !bloqueadoPorRisco(await nivelAtual(p.id, now), false);
+    if (p.apto) temPar = true;
+  }
+  if (!ativo) temPar = pares.some((p) => p.escolhido && p.conectado) || temPar;
   let motivo: MotivoParada | null = null;
   if (!aquecimentoNoAmbiente()) motivo = 'ambiente';
   else if (!cfg.enabled) motivo = 'desligado';
   else if (dia && dia > cfg.days) motivo = 'concluido';
   else if (!conectado) motivo = 'desconectado';
-  else if (row?.pausedReason === 'risco' || row?.pausedReason === 'assinatura') motivo = row.pausedReason as MotivoParada;
+  else if (bloqueadoPorRisco(nivelSaude, cfg.riskAccepted)) motivo = 'risco';
+  else if (row?.pausedReason === 'assinatura') motivo = 'assinatura';
   else if (!temPar) motivo = 'sem_par';
-  else if (fx && enviadasHoje >= metaDoDia(channel.id, relogio(now).data, dia!, cfg.days)) motivo = 'meta';
+  else if (fx && enviadasHoje >= metaDoDia(channel.id, relogio(now).data, diaVolume!, cfg.days)) motivo = 'meta';
   else if (relogio(now).hora < cfg.startHour || relogio(now).hora >= cfg.endHour) motivo = 'fora_horario';
   const idadeDias = Math.floor((now.getTime() - channel.createdAt.getTime()) / DAY_MS);
   return {
     channelId: channel.id, qr, ambienteLigado: aquecimentoNoAmbiente(),
-    config: { ...cfg, startedAt: row?.startedAt ?? null },
+    config: { ...cfg, startedAt: row?.startedAt ?? null, riskAcceptedAt: row?.riskAcceptedAt ?? null },
+    nivelSaude, emRiscoAssumido: nivelSaude === 'RISCO' && cfg.riskAccepted,
     rodando: cfg.enabled && motivo === null,
     motivo, motivoTexto: motivo && motivo !== 'desligado' ? MOTIVO_TEXTO[motivo] : null,
     dia, dias: cfg.days, fimEm: cfg.enabled ? new Date(inicio.getTime() + cfg.days * DAY_MS) : null,
-    nivel: fx ? (dia! <= Math.ceil(cfg.days / 3) ? 'Leve' : dia! <= Math.ceil((2 * cfg.days) / 3) ? 'Médio' : 'Forte') : null,
-    metaHoje: fx ? metaDoDia(channel.id, relogio(now).data, dia!, cfg.days) : null,
+    nivel: fx ? (diaVolume! <= Math.ceil(cfg.days / 3) ? 'Leve' : diaVolume! <= Math.ceil((2 * cfg.days) / 3) ? 'Médio' : 'Forte') : null,
+    metaHoje: fx ? metaDoDia(channel.id, relogio(now).data, diaVolume!, cfg.days) : null,
     faixaHoje: fx,
     hoje: { enviadas: enviadasHoje, recebidas: recebidasHoje, reacoes: reacoesHoje, conversas: conversasHoje },
     total,
@@ -443,8 +478,35 @@ export async function statusAquecimento(channel: Channel, now = new Date()) {
 }
 
 /** Cancela conversas em andamento deste número (aquecimento desligado/canal removido). */
-export async function cancelarConversas(channelId: string) {
-  await prisma.warmupExchange.updateMany({ where: { status: 'PENDENTE', OR: [{ initiatorChannelId: channelId }, { peerChannelId: channelId }] }, data: { status: 'CANCELADA', note: 'desligado' } });
+export async function cancelarConversas(channelId: string, note = 'desligado') {
+  await prisma.warmupExchange.updateMany({ where: { status: 'PENDENTE', OR: [{ initiatorChannelId: channelId }, { peerChannelId: channelId }] }, data: { status: 'CANCELADA', note } });
+}
+
+/**
+ * v1.64.1: liga/desliga "Aquecer mesmo em Risco (assumo o risco)" nos números informados (da mesma empresa).
+ * Ligar: a próxima conversa sai em poucos minutos. Desligar: vale na hora — conversas pendentes dos números que
+ * agora ficam bloqueados por Risco são canceladas. Devolve os ids alterados e os que tiveram conversas canceladas.
+ */
+export async function definirRiscoAssumido(orgId: string, channelIds: string[], aceito: boolean, userId: string | null, now = new Date()): Promise<{ alterados: string[]; cancelados: string[] }> {
+  const cancelados: string[] = [];
+  for (const channelId of channelIds) {
+    const data = aceito
+      ? { riskAccepted: true, riskAcceptedAt: now, riskAcceptedBy: userId }
+      : { riskAccepted: false, riskAcceptedAt: null, riskAcceptedBy: null };
+    const atual = await prisma.warmupConfig.findUnique({ where: { channelId } });
+    await prisma.warmupConfig.upsert({
+      where: { channelId },
+      create: { channelId, orgId, ...data },
+      update: { ...data, ...(aceito && atual?.enabled && atual.pausedReason === 'risco' ? { pausedReason: null, pausedAt: null, nextAt: new Date(now.getTime() + (1 + random() * 4) * MIN_MS) } : {}) },
+    });
+    nivelCache.delete(channelId);
+    if (!aceito) {
+      const full = await prisma.channel.findUnique({ where: { id: channelId } });
+      const nivel = full ? (await saudeDoNumero(full, now).catch(() => null))?.nivel ?? 'BOM' : 'BOM';
+      if (nivel === 'RISCO') { await cancelarConversas(channelId, 'risco'); cancelados.push(channelId); }
+    }
+  }
+  return { alterados: channelIds, cancelados };
 }
 
 /** Números de aquecimento em 7 dias e hoje, para a Saúde do número (separados dos envios normais). */
