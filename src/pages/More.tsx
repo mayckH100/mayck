@@ -12,6 +12,7 @@ import type { IncomeType } from '../lib/db';
 import { currentGroup } from '../lib/shared';
 import { useEffect } from 'react';
 import { ApiError } from '../lib/api';
+import { importOfx, parseOfx, previewOfx, readOfxFile } from '../lib/ofx';
 import { apagarDaNuvem, nuvemInfo, restaurarDaNuvem, salvarNaNuvem, setAutoNuvem, type NuvemInfo } from '../lib/nuvem';
 
 export function More({ onComingSoon, onProfile, onAlerts, onShare }: { onComingSoon: () => void; onProfile: () => void; onAlerts: () => void; onShare: () => void }) {
@@ -77,6 +78,8 @@ export function More({ onComingSoon, onProfile, onAlerts, onShare }: { onComingS
           <input ref={fileRef} type="file" accept="application/json,.json" hidden onChange={(e) => { doImport(e.target.files?.[0]); e.target.value = ''; }} />
         </div>
       </div>
+
+      <ExtratoCard />
 
       <IncomeTypesCard />
 
@@ -266,6 +269,37 @@ function NuvemCard() {
         {info?.exists && <button className="btn outline" disabled={busy} onClick={restaurar}>⬇ Restaurar neste aparelho</button>}
         {info?.exists && <button className="btn link" disabled={busy} onClick={apagar}>Apagar da nuvem</button>}
       </div>
+    </div>
+  );
+}
+
+/** 2.9.0 — Importar extrato do banco (OFX): as saídas viram despesas pagas. O arquivo é lido só neste aparelho. */
+function ExtratoCard() {
+  const ref = useRef<HTMLInputElement>(null);
+  const [busy, setBusy] = useState(false);
+  const brl = (c: number) => (c / 100).toLocaleString('pt-BR', { style: 'currency', currency: 'BRL' });
+  const run = async (file?: File) => {
+    if (!file) return;
+    setBusy(true);
+    try {
+      const st = parseOfx(await readOfxFile(file));
+      if (!st.lines.length) { alert('Não encontrei lançamentos neste arquivo. Baixe o extrato no formato OFX no app ou site do seu banco.'); return; }
+      const p = await previewOfx(st);
+      if (!p.novas) { toast(p.saidas ? 'Todas as saídas deste extrato já estavam no Kofre.' : 'Este extrato não tem saídas (só entradas).'); return; }
+      const ja = p.saidas - p.novas;
+      if (!confirm(`${p.novas} gasto${p.novas === 1 ? '' : 's'} novo${p.novas === 1 ? '' : 's'} no extrato, total ${brl(p.totalNovasCents)}.${ja ? ` ${ja} já estava${ja === 1 ? '' : 'm'} no Kofre e fica${ja === 1 ? '' : 'm'} de fora.` : ''} Lançar como despesas pagas?`)) return;
+      const n = await importOfx(st);
+      toast(`${n} gasto${n === 1 ? '' : 's'} lançado${n === 1 ? '' : 's'} em Contas.`);
+    } catch (e: any) {
+      alert(e?.message || 'Não foi possível ler o extrato.');
+    } finally { setBusy(false); }
+  };
+  return (
+    <div className="card">
+      <h3 className="card-title">Importar extrato do banco</h3>
+      <p className="muted">Baixe o extrato em OFX no app ou site do seu banco e importe aqui. Cada saída vira um gasto pago em Contas, com data e forma de pagamento. Nada é lançado duas vezes, e o arquivo não sai do seu aparelho.</p>
+      <button className="btn outline" disabled={busy} onClick={() => ref.current?.click()}>{busy ? 'Lendo…' : '🏦 Importar extrato (OFX)'}</button>
+      <input ref={ref} type="file" accept=".ofx,.OFX,application/x-ofx" hidden onChange={(e) => { run(e.target.files?.[0]); e.target.value = ''; }} />
     </div>
   );
 }
