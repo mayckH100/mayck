@@ -6,6 +6,7 @@ import { useApi, Async, Empty, Field, Loading, Modal, fmtDate, fmtNum, useAction
 import { TwoFactorCard } from './Security';
 import NovidadesTab from './MasterNovidades';
 import MasterSdr from './MasterSdr';
+import MasterChamados from '../suporte/MasterChamados';
 import {
   CYCLES, CYCLE_LABEL, KIND_LABEL, PLAN_PRODUCTS, PRODUCTS, PRODUCT_LABEL, SOURCE_LABEL, STATUSES, STATUS_LABEL,
   SubBadge, centsToInput, daysLeft, fmtBRL, fmtDay, fmtMonth, parseBRL, toDateInput, type Cycle, type PlanProduct,
@@ -54,7 +55,7 @@ const isoToBrt = (iso: string | null | undefined) => (iso ? new Date(Date.parse(
 const brtToIso = (v: string) => (v ? `${v}:59.000-03:00` : null);
 
 const TABS = [
-  ['geral', 'Visão geral'], ['clientes', 'Clientes (todos os apps)'], ['uso', 'Uso por cliente'], ['vencimentos', 'Vencimentos'], ['pagamentos', 'Pagamentos'], ['atividades', 'Atividades'], ['avisos', 'Avisos'], ['novidades', 'Novidades'], ['indicacoes', 'Indicações'], ['mckia', 'MCK IA'], ['sdr', 'SDR com IA'], ['configuracoes', 'Configurações'],
+  ['geral', 'Visão geral'], ['chamados', 'Chamados'], ['clientes', 'Clientes (todos os apps)'], ['uso', 'Uso por cliente'], ['vencimentos', 'Vencimentos'], ['pagamentos', 'Pagamentos'], ['atividades', 'Atividades'], ['avisos', 'Avisos'], ['novidades', 'Novidades'], ['indicacoes', 'Indicações'], ['mckia', 'MCK IA'], ['sdr', 'SDR com IA'], ['configuracoes', 'Configurações'],
 ] as const;
 type Tab = (typeof TABS)[number][0];
 
@@ -77,6 +78,9 @@ const ACTION_LABEL: Record<string, string> = {
   'report.weekly.sent': 'Resumo semanal enviado (e-mail)', 'profile.weekly_report': 'Resumo semanal por e-mail alterado',
   'master.social.connect': 'Master: rede social conectada', 'master.social.connect_failed': 'Master: falha ao conectar rede social', 'master.social.disconnect': 'Master: rede social desconectada',
   'master.social.post_create': 'Master: novidade criada', 'master.social.post_publish': 'Master: novidade aprovada e publicada', 'master.social.post_delete': 'Master: novidade excluída',
+  'suporte.chamado.aberto': 'Suporte: chamado aberto', 'suporte.chamado.mensagem': 'Suporte: mensagem do cliente',
+  'master.suporte.resposta': 'Master: resposta no chamado', 'master.suporte.concluido': 'Master: chamado concluído (relatório enviado)',
+  'master.suporte.reenvio': 'Master: relatório do chamado reenviado', 'master.suporte.config': 'Master: configuração do Suporte alterada',
   'backup.success': 'Backup do banco concluído', 'backup.failed': 'Backup do banco falhou', 'backup.download': 'Backup baixado pelo Master',
 };
 const actionLabel = (a: string) => ACTION_LABEL[a] ?? a;
@@ -1336,6 +1340,8 @@ export default function Master() {
   const [sp, setSp] = useSearchParams();
   const tab = (TABS.some(([k]) => k === sp.get('aba')) ? sp.get('aba') : 'geral') as Tab;
   const probe = useApi<Settings>(me?.isSuperAdmin ? null : '/master/settings');
+  // v1.65.0: contador de chamados abertos (aviso no topo e na aba Chamados).
+  const chamados = useApi<{ abertos: number; emAtendimento: number }>(me?.isSuperAdmin && !(me.user.mfaRequired && !me.user.mfaEnabled) ? '/master/suporte/contador' : null, [tab]);
   if (!me?.isSuperAdmin) {
     if (probe.loading) return <Loading />;
     if (!probe.data) return <><div className="page-head"><div><h1>Painel Master</h1></div></div><Forbidden /></>;
@@ -1358,14 +1364,21 @@ export default function Master() {
           <a className="btn sm" href="/empresa/ajuda.html" target="_blank" rel="noopener">Ajuda</a>
         </div>
       </div>
+      {!!chamados.data?.abertos && tab !== 'chamados' && (
+        <div className="alert row between" role="status" style={{ marginBottom: 12 }}>
+          <span>🔴 {chamados.data.abertos === 1 ? '1 chamado de suporte aberto' : `${chamados.data.abertos} chamados de suporte abertos`} aguardando atendimento.</span>
+          <Link className="btn sm primary" to="/master?aba=chamados">Ver chamados</Link>
+        </div>
+      )}
       {orgId ? <ClientDetailView orgId={orgId} /> : (
         <>
           <div className="tabs" role="tablist">
             {TABS.map(([k, label]) => (
-              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setSp(new URLSearchParams({ aba: k }))}>{label}</button>
+              <button key={k} role="tab" aria-selected={tab === k} className={tab === k ? 'on' : ''} onClick={() => setSp(new URLSearchParams({ aba: k }))}>{label}{k === 'chamados' && !!chamados.data?.abertos && <span className="badge red" style={{ marginLeft: 6 }}>{chamados.data.abertos}</span>}</button>
             ))}
           </div>
           {tab === 'geral' && <Overview />}
+          {tab === 'chamados' && <MasterChamados />}
           {tab === 'clientes' && <Empresas />}
           {tab === 'uso' && <Clients />}
           {tab === 'vencimentos' && <Renewals />}
