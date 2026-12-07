@@ -413,3 +413,39 @@ export function weeklyReportMail(o: { to: string; name: string; orgName: string;
   'Você recebe este resumo toda segunda-feira por ser Proprietário da organização. Para não receber mais, desligue em Perfil › Alertas › Resumo semanal por e-mail.');
   return { to: o.to, subject: `Resumo da semana: ${n(o.conversas)} conversas e ${n(o.respostasIa)} respostas da IA`, html, text, kind: 'weekly_report' };
 }
+
+// ---------- v1.65.0: Suporte (chamados) ----------
+const pre = (t: string) => `<span style="white-space:pre-wrap;font-family:Consolas,Menlo,monospace;font-size:13px">${esc(t)}</span>`;
+
+/** Assunto padronizado (fácil de filtrar): "[MCK Suporte] Chamado #0001 aberto - Empresa". */
+export const suporteNovoAssunto = (protocolo: string, empresa: string) => `[MCK Suporte] Chamado ${protocolo} aberto - ${empresa.replace(/[\r\n]+/g, ' ').trim()}`;
+
+/** Chamado novo: aviso para cada e-mail de SUPERADMIN_EMAILS + e-mails extras do Master (protocolo, empresa, solicitante e motivo). */
+export function suporteNovoChamadoMail(o: { to: string; protocolo: string; empresa: string; solicitante: string; motivo: string }): MailMessage {
+  const { html, text } = layout('mckbot', undefined, `Novo chamado de suporte ${o.protocolo}`, [
+    `<strong>Protocolo:</strong> ${esc(o.protocolo)}`,
+    `<strong>Empresa:</strong> ${esc(o.empresa)}`,
+    `<strong>Solicitante:</strong> ${esc(o.solicitante)}`,
+    `<strong>Motivo:</strong><br>${pre(o.motivo)}`,
+  ], { label: 'Abrir no Painel Master', url: appPath('mckbot', '/master?aba=chamados') });
+  return { to: o.to, subject: suporteNovoAssunto(o.protocolo, o.empresa), html, text, kind: 'suporte_novo' };
+}
+
+/** Resposta do suporte no chat do chamado, enviada ao e-mail do solicitante. */
+export function suporteRespostaMail(o: { to: string; nome: string; protocolo: string; texto: string }): MailMessage {
+  const { html, text } = layout('mckbot', undefined, `Resposta do suporte · chamado ${o.protocolo}`, [
+    `Olá, ${esc(o.nome)}.`,
+    `O suporte da MCK DESENVOLVIMENTO respondeu o seu chamado <strong>${esc(o.protocolo)}</strong>:`,
+    pre(o.texto),
+  ], { label: 'Abrir o chamado', url: appPath('mckbot', '/suporte') }, 'Para responder, abra o chamado no app (menu Suporte).');
+  return { to: o.to, subject: `Resposta do suporte · chamado ${o.protocolo}`, html, text, kind: 'suporte_resposta' };
+}
+
+/** Relatório final do chamado (texto puro do relatório dentro do e-mail). */
+export function suporteRelatorioMail(o: { to: string; nome: string; protocolo: string; relatorio: string }): MailMessage {
+  const { html } = layout('mckbot', undefined, `Chamado ${o.protocolo} concluído`, [
+    `Olá, ${esc(o.nome)}. O seu chamado foi concluído. Segue o relatório do atendimento:`,
+    pre(o.relatorio),
+  ], { label: 'Ver no app', url: appPath('mckbot', '/suporte') });
+  return { to: o.to, subject: `Relatório de atendimento · chamado ${o.protocolo}`, html, text: o.relatorio, kind: 'suporte_relatorio' };
+}
