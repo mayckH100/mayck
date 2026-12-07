@@ -1,5 +1,15 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.9.0 — 07/12/2026
+
+Importar extrato do banco (OFX).
+
+- **App**: cartão "Importar extrato do banco" em Mais. Lê o OFX no aparelho (CHARSET 1252 ou UTF-8), mostra quantos
+  gastos novos e o total, e lança cada saída como conta paga de parcela única (`origin: 'ofx'`, forma de pagamento
+  deduzida da descrição, banco do `<ORG>`). Entradas são ignoradas. `importId` `ofx:<ACCTID>:<FITID>` evita duplicar.
+- Sem mudança no servidor nem no banco de dados. Conexão automática com o banco (Open Finance via agregador) fica para
+  depois, por depender de contratação.
+
 ## 2.8.0 — 05/12/2026
 
 Seus dados na nuvem.
