@@ -21,6 +21,7 @@ import { handleOptInMessage } from './whatsapp/optin.js';
 import { handleReceiptMedia, handleReceiptReply } from './comprovantes/service.js';
 import { comprovantesRouter } from './comprovantes/routes.js';
 import { nuvemRouter } from './nuvem/routes.js';
+import { iaRouter } from './ia/routes.js';
 
 /**
  * Um único Web Service: API em /api e o build do app (dist/) servido na raiz, com fallback para o index.html.
@@ -75,6 +76,7 @@ export function createApp(opts: { staticDir?: string | null } = {}) {
   app.use('/api/compartilhado', compartilhadoRouter);
   app.use('/api/comprovantes', comprovantesRouter);
   app.use('/api/nuvem', nuvemRouter);
+  app.use('/api/ia', iaRouter);
   // Rotas de dados do app (reservado para versões com sincronização): exigem assinatura ativa (402 se vencida).
   app.get('/api/app/acesso', requireAuth, requireActiveSubscription, (_req, res) => { res.json({ ok: true }); });
   app.use('/api', (_req, _res, next) => next(new HttpError(404, 'Rota não encontrada')));
