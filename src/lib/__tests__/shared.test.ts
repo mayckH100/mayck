@@ -90,7 +90,7 @@ describe('compartilhamento: envio, busca e mescla entre aparelhos', () => {
     const billId = await db.bills.add({ description: 'Geladeira', totalCents: 30000, installmentsCount: 3, createdAt: 1 });
     await db.installments.bulkAdd(generateFromInstallment(10000, 3, '2026-12-10').map((d) => ({ billId, description: 'Geladeira', ...d, paid: 0 as const })));
     const first = (await db.installments.where('billId').equals(billId).toArray()).sort((a, b) => a.number - b.number)[0];
-    const file = new File([new Uint8Array([0xff, 0xd8, 0xff, 1, 2, 3])], 'pix.pdf', { type: 'application/pdf' });
+    const file = new File([new Uint8Array([0x25, 0x50, 0x44, 0x46, 0x2d, 0x31])], 'pix.pdf', { type: 'application/pdf' }); // "%PDF-1" (2.11.0: o tipo vem dos bytes)
     await addPayment(first.id!, { amountCents: 4000, date: '2026-12-02', file });
     await joinGroup('grupo-1', 'juntar');
     // 1 tipo (os padrão não sobem) + renda + recebimento + comprovante + conta + 3 parcelas + pagamento
@@ -117,7 +117,7 @@ describe('compartilhamento: envio, busca e mescla entre aparelhos', () => {
     const rec = await db.receipts.get(pay.receiptId!);
     expect(rec?.mime).toBe('application/pdf');
     expect(rec?.size).toBe(6);
-    expect(new Uint8Array(await rec!.blob.arrayBuffer())[0]).toBe(0xff);
+    expect(new Uint8Array(await rec!.blob.arrayBuffer())[0]).toBe(0x25);
     const inc = (await db.incomes.toArray())[0];
     expect((await db.incomeTypes.get(inc.typeId))!.name).toBe('Freela');
     expect((await db.incomeReceipts.toArray())[0].incomeId).toBe(inc.id);
