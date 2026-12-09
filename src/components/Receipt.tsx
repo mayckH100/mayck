@@ -3,6 +3,7 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { db, type Installment, type Payment } from '../lib/db';
 import { addPayment, deletePayment, reopenInstallment, paidCentsOf, paymentsOf, payRemaining, remainingCents } from '../lib/payments';
 import { formatBRL } from '../lib/money';
+import { normalizeReceiptFile } from '../lib/receipts';
 import { formatBR, isValidISO, todayISO } from '../lib/dates';
 import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from './ui';
 
@@ -24,17 +25,28 @@ export function PayDialog({ installment, mode = 'total', onClose }: { installmen
   const parcial = mode === 'parcial';
 
   useEffect(() => {
-    if (!file || !file.type.startsWith('image/')) { setPreview(null); return; }
+    if (!file || !/^image\/(jpeg|png|webp|gif|avif|bmp)$/.test(file.type)) { setPreview(null); return; }
     const url = URL.createObjectURL(file);
     setPreview(url);
     return () => URL.revokeObjectURL(url);
   }, [file]);
 
-  const pick = (f?: File | null) => { setError(''); if (f) setFile(f); };
+  const [checking, setChecking] = useState(false);
+  // 2.11.0: valida na hora (tipo pelos bytes; no Android o arquivo pode vir sem extensão e sem tipo) e guarda o
+  // arquivo já com o tipo certo. Se não servir, o erro aparece e o anexo anterior não fica "meio escolhido".
+  const pick = async (f?: File | null) => {
+    setError('');
+    if (!f) return;
+    setChecking(true);
+    try { setFile(await normalizeReceiptFile(f)); }
+    catch (e: any) { setFile(null); setError(e?.message || 'Não foi possível anexar este arquivo.'); }
+    finally { setChecking(false); }
+  };
   const overLimit = parcial && amount != null && amount > resto;
 
   const confirm = async () => {
     setError('');
+    if (checking) return setError('Aguarde: conferindo o comprovante…');
     if (!isValidISO(date)) return setError('Informe a data do pagamento.');
     if (parcial && (!amount || amount <= 0)) return setError('Informe o valor pago (maior que zero).');
     if (overLimit) return setError(`O valor passa do que falta pagar (${formatBRL(resto)}).`);
@@ -57,7 +69,7 @@ export function PayDialog({ installment, mode = 'total', onClose }: { installmen
     <Modal title={parcial ? 'Pagamento parcial' : 'Pagar parcela'} onClose={onClose}
       footer={<>
         <button className="btn ghost" onClick={onClose}>Cancelar</button>
-        <button className="btn primary" disabled={busy || resto <= 0} onClick={confirm}>
+        <button className="btn primary" disabled={busy || checking || resto <= 0} onClick={confirm}>
           {busy ? 'Salvando…' : parcial ? 'Registrar pagamento' : `Pagar ${formatBRL(resto)}`}
         </button>
       </>}>
@@ -81,8 +93,9 @@ export function PayDialog({ installment, mode = 'total', onClose }: { installmen
         <button className="btn" onClick={() => camRef.current?.click()}>📷 Tirar foto</button>
         <button className="btn" onClick={() => fileRef.current?.click()}>📎 Foto ou PDF</button>
       </div>
-      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => pick(e.target.files?.[0])} />
-      <input ref={fileRef} type="file" accept="image/*,application/pdf" hidden data-testid="comprovante-arquivo" onChange={(e) => pick(e.target.files?.[0])} />
+      <input ref={camRef} type="file" accept="image/*" capture="environment" hidden onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+      <input ref={fileRef} type="file" accept="image/*,application/pdf,.pdf,.jpg,.jpeg,.png,.webp,.heic,.heif" hidden data-testid="comprovante-arquivo" onChange={(e) => { void pick(e.target.files?.[0]); e.target.value = ''; }} />
+      {checking && <p className="small muted">Conferindo o arquivo…</p>}
       {file && (
         <div className="attach">
           {preview ? <img src={preview} alt="Prévia do comprovante" /> : <span className="pdf-chip">📄 {file.name}</span>}
