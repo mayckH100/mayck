@@ -1,7 +1,7 @@
 import { useEffect, useState } from 'react';
 import { del, get, post, put } from '../lib/api';
 import { cachedAlerts, saveAlerts, syncNow, type AlertsView } from '../lib/sync';
-import { CATEGORIES } from '../lib/categories';
+import { EXPENSE_CATEGORIES } from '../lib/categories';
 import { formatBRL } from '../lib/money';
 import { fmtDateTime } from '../lib/session';
 import { maskCelular } from '../auth/AuthScreens';
@@ -27,7 +27,7 @@ export function Alertas({ onBack }: { onBack: () => void }) {
   const apply = (nv: AlertsView) => {
     setV(nv); saveAlerts(nv);
     setLimit(nv.limits.monthlyCents);
-    setCatLimits(Object.fromEntries(CATEGORIES.map((c) => [c, nv.limits.byCategory[c] ?? null])));
+    setCatLimits(Object.fromEntries(EXPENSE_CATEGORIES.map((c) => [c, nv.limits.byCategory[c] ?? null])));
   };
   useEffect(() => { get<AlertsView>('/alertas').then(apply).catch((e) => setError(e.message)); }, []);
   // 2.6.0: voltou do WhatsApp (depois de enviar a mensagem da permissão)? Atualiza a tela.
@@ -145,7 +145,7 @@ export function Alertas({ onBack }: { onBack: () => void }) {
         <Field label="Limite geral por mês"><MoneyInput value={limit} onChange={setLimit} placeholder="Sem limite" /></Field>
         <details>
           <summary className="small strong">Limites por categoria (opcional)</summary>
-          {CATEGORIES.map((c) => (
+          {EXPENSE_CATEGORIES.map((c) => (
             <Field key={c} label={c}><MoneyInput value={catLimits[c] ?? null} onChange={(x) => setCatLimits({ ...catLimits, [c]: x })} placeholder="Sem limite" /></Field>
           ))}
         </details>

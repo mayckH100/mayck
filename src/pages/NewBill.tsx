@@ -9,7 +9,7 @@ import type { BoletoInfo } from '../lib/boleto';
 import { BoletoReader } from '../components/BoletoReader';
 import { PaymentsDialog, ReceiptViewer, ReopenDialog } from '../components/Receipt';
 import { ConfirmDialog, DateInput, Field, Modal, MoneyInput, toast } from '../components/ui';
-import { CATEGORIES } from '../lib/categories';
+import { EXPENSE_CATEGORIES } from '../lib/categories';
 import { hasPayments, installmentStatus } from '../lib/payments';
 import { createRecurringBill, deactivateRecurrence, isRecurring, isRecurringActive, reactivateRecurrence, recurringDueDate, saveRecurringEdit } from '../lib/recurring';
 
@@ -290,7 +290,7 @@ export function NewBill({ onClose, startWithBoleto = false, edit }: {
       <Field label="Categoria (opcional)" hint="Usada no limite de gastos por categoria">
         <select value={category} onChange={(e) => setCategory(e.target.value)} aria-label="Categoria">
           <option value="">Sem categoria</option>
-          {CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
+          {EXPENSE_CATEGORIES.map((c) => <option key={c} value={c}>{c}</option>)}
         </select>
       </Field>
       <div className="grid2">
