@@ -2,10 +2,29 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.10.0';
+export const APP_VERSION = '2.10.2';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.10.2',
+    data: '2026-12-09',
+    titulo: 'Início: Este mês x Dívida total',
+    itens: [
+      'Na tela Início, a aba "Este mês" mostra só o que falta pagar das contas que vencem neste mês, com a lista delas. Vira sozinha no mês seguinte.',
+      'Contas de meses anteriores ainda não pagas aparecem à parte, como "Vencidas", sem somar no valor do mês.',
+      'A aba "Dívida total" mostra tudo o que falta pagar, de todos os meses, separado por mês.',
+    ],
+  },
+  {
+    versao: '2.10.1',
+    data: '2026-12-07',
+    titulo: 'MCK Kofre IA: resposta com calma',
+    itens: [
+      'Depois de enviar a pergunta, a MCK Kofre IA mostra "digitando..." e responde em cerca de 10 segundos.',
+      'Enquanto isso você pode minimizar ou fechar a janela; a resposta fica lá quando você voltar. Uma pergunta por vez.',
+    ],
+  },
   {
     versao: '2.10.0',
     data: '2026-12-07',
