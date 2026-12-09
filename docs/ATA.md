@@ -4,7 +4,7 @@ Registro oficial do projeto, desde o primeiro dia. Serve para qualquer pessoa ou
 
 Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, cartões, endereço residencial ou dados de clientes aqui.
 
-Última atualização: 2026-12-07 (America/Sao_Paulo), Leandro.
+Última atualização: 2026-12-09 02:30 (America/Sao_Paulo), Leandro.
 
 ---
 
@@ -44,8 +44,9 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **Servidor:** Node + Express + Prisma (Postgres em produção, SQLite nos testes; `prisma/sqlite/schema.prisma` é gerado por `scripts/sqlite-schema.mjs`).
 - **Servidor guarda:** usuários, login, assinatura, painel Master, alertas, sessão do WhatsApp (cifrada AES-256-GCM, chave HKDF do `SESSION_SECRET`), grupos compartilhados.
 - **Migrações:** 0001 init · 0002 … · 0003_master · 0004 compartilhamento · 0005_whatsapp_qr · 0006 opt-in WhatsApp (2.6.0) · 0007 comprovantes (2.7.0) · 0008 dados na nuvem (2.8.0).
-- **MCK Kofre IA (2.10.0):** `POST /api/ia/chat` só interpreta a pergunta (IA ou regras em português) e devolve a intenção validada com período em datas de São Paulo; o app calcula em centavos sobre os dados do aparelho (`src/lib/ia/calculo.ts`) e monta o texto. A IA nunca recebe valores. 30 perguntas/h por usuário (memória). Somente leitura.
+- **MCK Kofre IA (2.10.0):** `POST /api/ia/chat` só interpreta a pergunta (IA ou regras em português) e devolve a intenção validada com período em datas de São Paulo; o app calcula em centavos sobre os dados do aparelho (`src/lib/ia/calculo.ts`) e monta o texto. A IA nunca recebe valores. 30 perguntas/h por usuário (memória). Somente leitura. 2.10.1: resposta só 10 s após o envio (atraso no app, `src/lib/ia/atraso.ts`, `VITE_KOFRE_IA_ATRASO_MS`, padrão 10000), com "digitando..." e uma pergunta por vez.
 - **Pastas-chave:** `server/ia/*` (intencao, regras, modelo, routes), `src/lib/ia/*`, `src/components/KofreIA.tsx`, `server/whatsapp/*` (manager, optout), `server/alertas/*`, `server/master/*`, `src/pages/*` (Alertas, Master…), `src/lib/changelog.ts`, `src/lib/folha/tabelas.ts`.
+- **Início em abas (2.10.2):** `src/lib/abertos.ts` (`abertoDoMes`, `dividaTotal`, centavos via `remainingCents`), `src/components/AbertosAbas.tsx`, `src/lib/useHoje.ts` (hoje em São Paulo, reconfere a cada minuto/ao voltar).
 - **Onde fica a versão (atualizar tudo junto):** `package.json`, `src/lib/changelog.ts` (APP_VERSION + entrada), `CHANGELOG.md`, `server/lib/versao.ts`, `server/__tests__/auth.test.ts`, `src/lib/__tests__/changelog.test.ts`, `README.md`.
 
 ## 4. Decisões do dono (com data)
@@ -62,6 +63,8 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **2026-12-02** — WhatsApp para alertas por QR/código (Baileys, não oficial, grátis, risco de bloqueio aceito). **Não usar o número particular.** Mayck vai comprar um **chip pré-pago só para o Kofre**. Ativar no WhatsApp comum (o Business falhou no pareamento).
 - **2026-12-02** — Os clientes devem **dar permissão** para receber mensagens (o cliente inicia a conversa), para proteger o número contra bloqueio.
 - **2026-12-07** — **MCK Kofre IA** (2.10.0): assistente flutuante só de consulta/análise das despesas, nas cores preto/vermelho/branco; valores sempre calculados, nunca inventados; sem nome do provedor para o cliente. Publicação autorizada ao terminar (upload web). Migração Prisma só com OK dele.
+- **2026-12-07** — MCK Kofre IA com **delay de 10 s** na resposta (2.10.1), indicador "digitando...", atraso no app e não no servidor.
+- **2026-12-09** — Início com abas **"Este mês"** (padrão: em aberto com vencimento no mês atual de São Paulo, vira sozinho de mês) e **"Dívida total"** (tudo não pago, por mês). Decisão registrada (Leandro, a pedido): vencidas de **meses anteriores** aparecem em "Este mês" num destaque "Vencidas" com valor **separado, não somado** ao do mês; vencidas do próprio mês contam no mês. Aba escolhida não é lembrada. Total geral só na aba 2.
 - **2026-12-03** — Lançar despesas mandando **foto do comprovante pelo WhatsApp**: IA/OCR lê valor, data, estabelecimento, categoria e forma de pagamento; pede confirmação quando houver dúvida; bloqueia duplicados. Aprovada a criação de chave **gratuita** do Google Gemini só para o Kofre.
 
 ## 5. Regras permanentes
@@ -118,7 +121,9 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.7.1 | 2026-12-03 | 3660bfe | Remetente por LID, variantes de número, logs [wa-in]/[comprovantes], instrução para foto sem permissão | anterior (deploy 2026-12-03 01:27, dep-dc8euas9v7es73900pe0; testes 218/218) |
 | 2.8.0 | 2026-12-05 | f8c14bb | Seus dados na nuvem: tabela `DadosNuvem` (migração 0008), `/api/nuvem` (cópia gzip + AES-256-GCM, rev/409, 20 MB, assinatura ativa), cartão em Mais, salvar automático, restaurar em aparelho novo, escolha em conflito; avisos em resumo único (uma mensagem por rodada, seções por data, subtotal e total). Pedidos do Mayck 2026-12-05 05:00 e 08:20 | anterior (deploy 2026-12-05, dep-dca3i92vcj2c73dbhd2g; testes 221/221) — Leandro |
 | 2.9.0 | 2026-12-07 | db7013a (local 6dda357) | Importar extrato do banco (OFX) em Mais: leitura no aparelho, saídas viram contas pagas (`origin: 'ofx'`, forma de pagamento pela descrição), sem duplicar (`importId` ofx:ACCTID:FITID). Sem servidor/migração. Pedido do Mayck 2026-12-07 01:10 | **produção atual** — upload web e publicado em 2026-12-07 (OK do Mayck 01:38; testes 224/224) — Leandro |
-| 2.10.0 | 2026-12-07 | aa656e7 (local) | MCK Kofre IA: botão flutuante + chat (minimizar/expandir/fechar), `/api/ia/chat` só interpreta (IA ou regras), cálculo em centavos no aparelho, contexto curto da conversa, limite 30/h, somente leitura. Sem migração. Testes focados 18/18, typecheck e build ok | pronta para upload web (OK do Mayck para publicar, 2026-12-07 20:35) — Leandro |
+| 2.10.0 | 2026-12-07 | 2d11a63 (local aa656e7/8d4f64f, árvore igual) | MCK Kofre IA: botão flutuante + chat (minimizar/expandir/fechar), `/api/ia/chat` só interpreta (IA ou regras), cálculo em centavos no aparelho, contexto curto da conversa, limite 30/h, somente leitura. Sem migração. Testes focados 18/18, typecheck e build ok | enviada por upload web ao GitHub (2d11a63); deploy a confirmar — Leandro |
+| 2.10.1 | 2026-12-07 | (commit local sobre 2d11a63) | MCK Kofre IA: resposta só após 10 s do envio (espera o restante; se demorar mais, não soma), "digitando...", atraso no cliente (constante configurável, padrão 10000 ms), minimizar/fechar durante a espera, envio bloqueado até responder. Sem servidor/migração. Testes focados ok, typecheck e build ok | incluída no upload da 2.10.2 — Leandro |
+| 2.10.2 | 2026-12-09 | (commit local sobre a 2.10.1) | Início em abas "Este mês" (vencidas de meses anteriores à parte, não somadas) e "Dívida total" (por mês); hoje em São Paulo com virada automática. Sem servidor/migração. Typecheck, build e teste focado ok | pronta para upload web (`kofre-2.10.2-upload/`, inclui 2.10.1); sem push/deploy — Leandro |
 
 ## 10. Como retomar (checklist para outro Hark)
 
