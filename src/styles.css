@@ -428,6 +428,11 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .kia-ia { align-self: flex-start; background: var(--kia-branco); color: var(--kia-preto); border: 1px solid #e2e2e2; border-bottom-left-radius: 4px; }
 .kia-erro { border-color: var(--kia-vermelho); color: var(--kia-vermelho); }
 .kia-pensando { opacity: .7; font-style: italic; }
+.kia-pontos i { font-style: normal; animation: kia-ponto 1.2s infinite; opacity: .2; }
+.kia-pontos i:nth-child(2) { animation-delay: .2s; }
+.kia-pontos i:nth-child(3) { animation-delay: .4s; }
+@keyframes kia-ponto { 0%, 60%, 100% { opacity: .2; } 30% { opacity: 1; } }
+@media (prefers-reduced-motion: reduce) { .kia-pontos i { animation: none; opacity: 1; } }
 .kia-boas-vindas p { margin: 0 0 .6rem; font-size: .9rem; color: #333; }
 .kia-sugestoes { display: flex; flex-wrap: wrap; gap: .4rem; }
 .kia-sugestoes button { border: 1px solid var(--kia-preto); background: var(--kia-branco); color: var(--kia-preto); border-radius: 999px; padding: .35rem .7rem; font-size: .82rem; cursor: pointer; }
@@ -437,3 +442,17 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .kia-entrada input:focus { outline: 2px solid var(--kia-vermelho); outline-offset: 0; }
 .kia-entrada button { width: 42px; border: 0; border-radius: 10px; background: var(--kia-vermelho); color: var(--kia-branco); display: grid; place-items: center; cursor: pointer; }
 .kia-entrada button:disabled { background: #999; cursor: default; }
+
+/* 2.10.2 — Abas "Este mês" / "Dívida total" no Início */
+.abertos .abertos-abas { margin: 0 0 .7rem; }
+.abertos-kicker { margin: 0; color: var(--muted); font-size: .9rem; }
+.abertos-valor { margin: .1rem 0 .2rem; font-size: 1.9rem; font-weight: 700; color: var(--neg); }
+.abertos-vencidas { background: #fff4f4; border: 1px solid #f2c9c9; border-radius: 12px; padding: .6rem .75rem; margin: .6rem 0; }
+.abertos-vencidas p { margin: .2rem 0 .3rem; }
+.abertos-vencidas summary, .abertos-grupo summary { cursor: pointer; font-weight: 600; }
+.abertos-grupo { border-top: 1px solid var(--line); padding: .55rem 0; }
+.abertos-grupo summary { display: flex; justify-content: space-between; align-items: center; gap: .5rem; list-style: none; }
+.abertos-grupo summary::-webkit-details-marker { display: none; }
+.abertos-grupo summary::before { content: '▸'; color: var(--muted); }
+.abertos-grupo[open] summary::before { content: '▾'; }
+.abertos-grupo summary span { flex: 1; }
