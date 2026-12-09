@@ -2,9 +2,10 @@ import { useLiveQuery } from 'dexie-react-hooks';
 import { Bar, CartesianGrid, ComposedChart, Legend, Line, ResponsiveContainer, Tooltip, XAxis, YAxis } from 'recharts';
 import { db } from '../lib/db';
 import { formatBRL } from '../lib/money';
-import { addDays, formatBR, monthLabel, todayISO } from '../lib/dates';
+import { addDays, formatBR, monthLabel } from '../lib/dates';
+import { useHoje } from '../lib/useHoje';
+import { AbertosAbas } from '../components/AbertosAbas';
 import { monthlySummary, nextMonths } from '../lib/projection';
-import { remainingCents } from '../lib/payments';
 import { upcomingIncomes } from '../lib/incomeSchedule';
 import { IncomeForm } from './Incomes';
 import { Chevron } from '../components/ListRow';
@@ -29,19 +30,17 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
   const installments = useLiveQuery(() => db.installments.toArray(), []);
   const bills = useLiveQuery(() => db.bills.toArray(), []);
   const counts = usePaymentCounts();
+  // 2.10.2: "hoje" em São Paulo que se atualiza sozinho (a aba Este mês vira de mês sem recarregar).
+  const today = useHoje();
   useEffect(() => { void ensureRecurringInstallments().catch(() => 0); }, []);
   if (!incomes || !receipts || !installments || !bills) return null;
 
-  const today = todayISO();
   const months = nextMonths(today, 6);
   // Contas mensais: os meses além do seguinte entram na previsão sem serem gravados.
   const projected = projectRecurring(bills, installments, months[months.length - 1]);
   const summary = monthlySummary(months, incomes, receipts, [...installments, ...projected]);
   const cur = summary[0];
-  // Parcelas parciais contam só o que falta pagar.
-  const openThisMonth = cur.emAberto;
   const overdue = installments.filter((i) => i.paid === 0 && i.dueDate < today);
-  const overdueTotal = overdue.reduce((s, i) => s + remainingCents(i), 0);
   const upcoming = installments
     .filter((i) => i.paid === 0 && i.dueDate <= addDays(today, 30))
     .sort((a, b) => a.dueDate.localeCompare(b.dueDate))
@@ -63,10 +62,11 @@ export function Dashboard({ goTo }: { goTo: (tab: 'contas' | 'rendas') => void }
         <div className="hero-grid">
           <div><span>A receber</span><strong className="pos">{formatBRL(cur.receber)}</strong></div>
           <div><span>A pagar</span><strong className="neg">{formatBRL(cur.pagar)}</strong></div>
-          <div><span>Em aberto no mês</span><strong>{formatBRL(openThisMonth)}</strong></div>
-          <div><span>Vencidas</span><strong className={overdueTotal ? 'neg' : ''}>{formatBRL(overdueTotal)}</strong></div>
         </div>
       </header>
+
+      {/* 2.10.2: em aberto do mês (padrão) x dívida total, em abas. */}
+      <AbertosAbas installments={installments} today={today} counts={counts} />
 
       <LimitCard />
 
