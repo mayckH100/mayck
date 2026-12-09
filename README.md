@@ -2,7 +2,7 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
-**Versão 2.10.2**: o Início tem as abas "Este mês" (em aberto do mês, vencidas à parte) e "Dívida total".
+**Versão 2.11.0**: importar extrato do banco em **OFX ou PDF**, com revisão (entrada/saída, categoria, origem) antes de gravar e resumo do período. Desde a 2.10.2 o Início tem as abas "Este mês" e "Dívida total".
 
 **Versão 2.10.1**: a MCK Kofre IA mostra "digitando..." e responde ~10 s após a pergunta (uma por vez).
 

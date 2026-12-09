@@ -1,5 +1,40 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.11.0 — 09/12/2026
+
+Extrato do banco em PDF, entradas e categorias (pedido do Mayck, 09/12/2026 02:36).
+
+- **Leitura de PDF** (`src/lib/extratoPdf.ts`): extrato com texto, lido no aparelho com o pdf.js (pede a senha se o
+  PDF tiver). Linhas remontadas pela posição (y/x); cabeçalho de colunas (Data | Histórico/Lançamentos | Descrição |
+  Valor | Débito | Crédito | Saldo); datas dd/mm/aaaa, dd/mm/aa, dd-mm-aaaa, dd/mm (ano pelo período, com virada de ano),
+  "01 DEZ 2026", "1 de dezembro de 2026"; valores com "-", "+", "D"/"C", "(+)/(-)", "R$", ou pela coluna; seções
+  "Total de entradas/saídas"; palavras (enviado/recebido, compra, pagamento…). Lançamentos quebrados em 2-3 linhas são
+  juntados (inclusive a continuação que vem com a data do próximo lançamento, como no Itaú). Saldos, totais e limites
+  são ignorados como lançamento, mas servem para conferir (saldo inicial + entradas − saídas = saldo final). Titular
+  lido do cabeçalho. PDF de imagem: aviso claro sugerindo PDF do app/site ou OFX. Testado com formatos fictícios de
+  Itaú, Nubank, Bradesco, Banco do Brasil, Caixa, Inter, Santander, Mercado Pago e PicPay.
+- **Revisão unificada OFX/PDF** (`src/lib/extrato.ts`, `src/components/ExtratoRevisao.tsx`, `src/pages/More.tsx`):
+  lista com data, descrição, Entrada/Saída (editável), categoria sugerida por palavras-chave (editável), origem e tipo de
+  receita nas entradas, caixa para desmarcar, "já importada" para o que já está no Kofre. Pix/transferência do próprio
+  titular vem como **"Transferência entre contas próprias"**: desmarcada, fora dos totais e mostrada à parte. Pix
+  devolvido/estorno vira **"Estorno/devolução"**, ligado ao gasto original do mesmo extrato quando achado.
+- **Gravação**: saídas = despesa paga (categoria, forma de pagamento, estabelecimento, `origin` 'ofx'/'pdf'); entradas =
+  receita única recebida (`origin`, `importId`, `payer`, `category`, `refundOf` — campos novos opcionais em `Income`,
+  sem índice, **sem nova versão do Dexie**). Idempotente: `ofx:<conta>:<FITID>` (igual à 2.9.0) e
+  `pdf:<hash de data|valor|descrição|nº da repetição no dia>`.
+- **Resumo** (revisão e depois de gravar): entradas, saídas, saldo do período, saídas por categoria (ordenado, %),
+  entradas por origem; centavos inteiros.
+- Categorias novas de despesa no app: Combustível, Assinaturas, Transferências, Impostos, Tarifas bancárias, Saque
+  (`EXPENSE_CATEGORIES`, usadas no cadastro de conta e nos limites; a lista do servidor não mudou).
+- **Correção — comprovante no Android** (`src/lib/receipts.ts`, `src/components/Receipt.tsx`, `src/lib/comprovantes.ts`):
+  arquivo escolhido sem extensão (ex.: "conta de internet casa 11/2026") e com tipo vazio/`application/octet-stream`
+  era recusado ("Envie uma foto (imagem) ou um PDF.") e o pagamento ficava sem comprovante. Agora o tipo vem dos
+  primeiros bytes (PDF, JPEG, PNG, WEBP, GIF, HEIC/HEIF/AVIF, BMP), com reserva no tipo informado e na extensão; o
+  comprovante é gravado com o mime detectado e o nome ganha a extensão (.pdf/.jpg…, "/" vira "-"). A checagem roda ao
+  escolher o arquivo ("Tirar foto" e "Foto ou PDF"): se não servir, o erro aparece na hora e nada fica meio anexado;
+  o botão de pagar espera a checagem. Comprovantes do WhatsApp também gravam o tipo pelos bytes.
+- Sem mudança no servidor nem migração.
+
 ## 2.10.2 — 09/12/2026
 
 Início em abas: "Este mês" e "Dívida total" (pedido do Mayck, 09/12/2026).
