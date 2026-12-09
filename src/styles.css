@@ -456,3 +456,25 @@ a.btn:not(.primary):not(.danger-solid) { color: var(--text); }
 .abertos-grupo summary::before { content: '▸'; color: var(--muted); }
 .abertos-grupo[open] summary::before { content: '▾'; }
 .abertos-grupo summary span { flex: 1; }
+
+/* 2.11.0 — importar extrato (OFX/PDF): revisão e resumo */
+.extrato-resumo { display: grid; gap: .4rem; margin: .4rem 0; }
+.extrato-totais { display: grid; grid-template-columns: repeat(3, 1fr); gap: .4rem; }
+.extrato-totais > div { background: var(--bg); border-radius: 12px; padding: .5rem .6rem; display: grid; gap: .1rem; min-width: 0; }
+.extrato-totais strong { font-size: .95rem; overflow-wrap: anywhere; }
+.extrato-bars { list-style: none; margin: .3rem 0 0; padding: 0; display: grid; gap: .3rem; }
+.extrato-bars li { display: grid; grid-template-columns: minmax(0, 1.2fr) 1fr auto; gap: .5rem; align-items: center; font-size: .85rem; }
+.extrato-bars li > span:first-child { overflow: hidden; text-overflow: ellipsis; white-space: nowrap; }
+.extrato-bars .bar { height: 8px; background: var(--line); border-radius: 99px; overflow: hidden; }
+.extrato-bars .bar i { display: block; height: 100%; background: var(--neg); }
+.extrato-bars .bar.in i { background: var(--pos); }
+.extrato-bars .num { white-space: nowrap; color: var(--muted); }
+.extrato-lista { list-style: none; margin: .6rem 0 0; padding: 0; display: grid; gap: .45rem; }
+.extrato-linha { border: 1px solid var(--line); border-radius: 12px; padding: .5rem .6rem; display: grid; gap: .35rem; }
+.extrato-linha.off { opacity: .55; }
+.extrato-linha.ja { background: var(--bg); opacity: .7; }
+.extrato-top { display: grid; grid-template-columns: auto auto minmax(0, 1fr) auto; gap: .5rem; align-items: center; font-size: .88rem; }
+.extrato-data { color: var(--muted); white-space: nowrap; }
+.extrato-desc { overflow-wrap: anywhere; }
+.extrato-campos { display: grid; grid-template-columns: repeat(auto-fit, minmax(130px, 1fr)); gap: .35rem; }
+.extrato-campos select, .extrato-campos input { font-size: .85rem; padding: .35rem .45rem; border: 1px solid var(--line); border-radius: 8px; background: #fff; min-width: 0; }
