@@ -1,5 +1,29 @@
 # Changelog — Minha Caixa Kofre
 
+## 2.10.2 — 09/12/2026
+
+Início em abas: "Este mês" e "Dívida total" (pedido do Mayck, 09/12/2026).
+
+- **App** (`src/lib/abertos.ts`, `src/components/AbertosAbas.tsx`, `src/lib/useHoje.ts`, `src/pages/Dashboard.tsx`):
+  - **Este mês** (aba padrão): em aberto das parcelas/contas com vencimento no mês atual (America/Sao_Paulo), com a
+    lista. Vencidas de meses anteriores aparecem num destaque "Vencidas" com valor separado, **não somado** ao do mês.
+    O "hoje" é reconferido a cada minuto e ao voltar para o app, então a aba vira de mês sozinha.
+  - **Dívida total**: tudo o que falta pagar, de todos os meses (vencidas incluídas), agrupado por mês com subtotal.
+  - Os quadros "Em aberto no mês" e "Vencidas" saíram do topo (agora nas abas); o topo fica com saldo, a receber e a pagar.
+  - Centavos inteiros com `remainingCents` (parciais contam só o restante). A aba escolhida não é lembrada.
+- Sem mudança no servidor nem migração. Inclui a 2.10.1.
+
+## 2.10.1 — 07/12/2026
+
+MCK Kofre IA: resposta com atraso mínimo de 10 s (pedido do Mayck).
+
+- **App** (`src/lib/ia/atraso.ts`, `src/components/KofreIA.tsx`): a resposta só aparece 10 s depois do envio da
+  pergunta; se o cálculo terminar antes, espera o restante; se demorar mais, não soma. Indicador "MCK Kofre IA está
+  digitando..." na janela. Atraso só no cliente (o servidor não segura a conexão). Configurável por
+  `VITE_KOFRE_IA_ATRASO_MS` no build (padrão `10000`). Interface livre: minimizar/fechar durante a espera; envio de
+  nova pergunta (campo, botão e sugestões) bloqueado até a resposta.
+- Sem mudança no servidor nem migração.
+
 ## 2.10.0 — 07/12/2026
 
 MCK Kofre IA (assistente financeira, somente consulta).

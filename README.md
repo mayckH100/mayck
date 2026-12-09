@@ -2,6 +2,10 @@
 
 App de finanças pessoais para celular, feito como **PWA** (instala pelo navegador no Android, funciona offline).
 
+**Versão 2.10.2**: o Início tem as abas "Este mês" (em aberto do mês, vencidas à parte) e "Dívida total".
+
+**Versão 2.10.1**: a MCK Kofre IA mostra "digitando..." e responde ~10 s após a pergunta (uma por vez).
+
 **Versão 2.10.0**: MCK Kofre IA — botão flutuante para perguntar sobre os gastos ("quanto gastei em novembro?", "maior
 despesa", "compare com o mês passado"); só consulta, valores calculados no aparelho. Veja o [CHANGELOG](CHANGELOG.md).
 
