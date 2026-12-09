@@ -1,4 +1,5 @@
 import { db, type Bill, type PaymentMethod, type Receipt } from './db';
+import { detectReceiptType } from './receipts';
 import { ApiError, get, post } from './api';
 
 /**
@@ -32,11 +33,14 @@ export async function createExpenseFromItem(it: InboxItem, file: Blob | null): P
   if (existing) return existing.id!;
   if (!it.valorCents || !it.data) throw new Error('Comprovante sem valor ou data.');
   const now = Date.now();
+  // 2.11.0: tipo pelos bytes (fora da transação do IndexedDB), com o tipo informado como reserva.
+  const tipo = file ? await detectReceiptType(file) : null;
   return db.transaction('rw', [db.bills, db.installments, db.payments, db.receipts], async () => {
     let receiptId: number | undefined;
     if (file) {
-      const ext = (file.type || it.arquivoMime || '').includes('pdf') ? 'pdf' : 'jpg';
-      const r: Receipt = { blob: file, mime: file.type || it.arquivoMime || 'image/jpeg', name: `comprovante-whatsapp-${it.data}.${ext}`, size: file.size, createdAt: now };
+      const mime = tipo?.mime ?? (file.type || it.arquivoMime || 'image/jpeg');
+      const ext = tipo?.ext ?? (mime.includes('pdf') ? 'pdf' : 'jpg');
+      const r: Receipt = { blob: file, mime, name: `comprovante-whatsapp-${it.data}.${ext}`, size: file.size, createdAt: now };
       receiptId = await db.receipts.add(r);
     }
     const bill: Bill = {

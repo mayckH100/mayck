@@ -2,10 +2,22 @@
  * Novidades de cada versão, mostradas uma vez no app depois da atualização ("O que há de novo").
  * Ao lançar uma versão: suba "version" no package.json, ajuste APP_VERSION e adicione a entrada no topo (e no CHANGELOG.md).
  */
-export const APP_VERSION = '2.10.2';
+export const APP_VERSION = '2.11.0';
 
 export interface ChangelogEntry { versao: string; data: string; titulo: string; itens: string[] }
 export const CHANGELOG: ChangelogEntry[] = [
+  {
+    versao: '2.11.0',
+    data: '2026-12-09',
+    titulo: 'Extrato em PDF, entradas e categorias',
+    itens: [
+      'Em Mais > Importar extrato, agora vale o PDF do banco além do OFX (PDF com texto; foto ou PDF escaneado não dá para ler).',
+      'Antes de gravar você revisa cada lançamento: Entrada ou Saída, categoria, quem pagou e o tipo de receita. Desmarque o que não quiser.',
+      'Saídas viram gastos pagos em Contas, por categoria; entradas viram receitas recebidas em Rendas, com a origem. Pix entre contas suas fica à parte.',
+      'Resumo do período: entradas, saídas, saldo, gastos por categoria e entradas por origem. Nada é lançado duas vezes.',
+      'Correção: no Android, comprovante em PDF ou foto sem extensão no nome agora é aceito ao pagar uma parcela.',
+    ],
+  },
   {
     versao: '2.10.2',
     data: '2026-12-09',

@@ -39,6 +39,16 @@ export interface Income extends SyncMeta {
   endDate?: string;
   /** Presente quando a renda foi cadastrada pelo salário bruto: amountCents é o LÍQUIDO. */
   salario?: IncomeSalario;
+  /** 2.11.0: receita vinda do extrato do banco (OFX ou PDF). Campos sem índice: não muda o esquema do banco. */
+  origin?: 'ofx' | 'pdf';
+  /** 2.11.0: id da linha do extrato ("ofx:…" ou "pdf:…") — impede importar a mesma entrada duas vezes. */
+  importId?: string;
+  /** 2.11.0: quem pagou (nome do Pix, empresa, "Salário"…). */
+  payer?: string;
+  /** 2.11.0: categoria da entrada (ex.: "Estorno/devolução"). */
+  category?: string;
+  /** 2.11.0: estorno/devolução de uma saída importada (importId da saída original). */
+  refundOf?: string;
   createdAt: number;
 }
 
@@ -76,7 +86,7 @@ export interface Bill extends SyncMeta {
   /** 2.7.0: forma de pagamento (despesas lançadas por comprovante). */
   paymentMethod?: PaymentMethod;
   /** 2.7.0: de onde veio a despesa (ausente = cadastrada no app). */
-  origin?: 'whatsapp' | 'ofx';
+  origin?: 'whatsapp' | 'ofx' | 'pdf';
   /** 2.7.0: estabelecimento lido do comprovante. */
   merchant?: string;
   /** 2.7.0: id do item no servidor (comprovante pelo WhatsApp) — impede importar duas vezes. */
@@ -89,7 +99,7 @@ export type PaymentMethod = 'credito' | 'debito' | 'pix' | 'dinheiro' | 'boleto'
 export const PAYMENT_METHOD_LABEL: Record<PaymentMethod, string> = {
   credito: 'Cartão de crédito', debito: 'Cartão de débito', pix: 'Pix', dinheiro: 'Dinheiro', boleto: 'Boleto', outro: 'Outro',
 };
-export const ORIGIN_LABEL: Record<'whatsapp' | 'ofx', string> = { whatsapp: 'Comprovante via WhatsApp', ofx: 'Extrato do banco' };
+export const ORIGIN_LABEL: Record<'whatsapp' | 'ofx' | 'pdf', string> = { whatsapp: 'Comprovante via WhatsApp', ofx: 'Extrato do banco', pdf: 'Extrato do banco (PDF)' };
 
 export interface Installment extends SyncMeta {
   id?: number;
