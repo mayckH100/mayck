@@ -4,7 +4,7 @@ Registro oficial do projeto, desde o primeiro dia. Serve para qualquer pessoa ou
 
 Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, cartões, endereço residencial ou dados de clientes aqui.
 
-Última atualização: 2026-12-09 02:30 (America/Sao_Paulo), Leandro.
+Última atualização: 2026-12-09 03:00 (America/Sao_Paulo), Leandro.
 
 ---
 
@@ -47,6 +47,8 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **MCK Kofre IA (2.10.0):** `POST /api/ia/chat` só interpreta a pergunta (IA ou regras em português) e devolve a intenção validada com período em datas de São Paulo; o app calcula em centavos sobre os dados do aparelho (`src/lib/ia/calculo.ts`) e monta o texto. A IA nunca recebe valores. 30 perguntas/h por usuário (memória). Somente leitura. 2.10.1: resposta só 10 s após o envio (atraso no app, `src/lib/ia/atraso.ts`, `VITE_KOFRE_IA_ATRASO_MS`, padrão 10000), com "digitando..." e uma pergunta por vez.
 - **Pastas-chave:** `server/ia/*` (intencao, regras, modelo, routes), `src/lib/ia/*`, `src/components/KofreIA.tsx`, `server/whatsapp/*` (manager, optout), `server/alertas/*`, `server/master/*`, `src/pages/*` (Alertas, Master…), `src/lib/changelog.ts`, `src/lib/folha/tabelas.ts`.
 - **Início em abas (2.10.2):** `src/lib/abertos.ts` (`abertoDoMes`, `dividaTotal`, centavos via `remainingCents`), `src/components/AbertosAbas.tsx`, `src/lib/useHoje.ts` (hoje em São Paulo, reconfere a cada minuto/ao voltar).
+- **Extrato do banco (2.11.0):** `src/lib/extratoPdf.ts` (PDF → linhas por posição → lançamentos; `rowsFromLines` para testes), `src/lib/extrato.ts` (revisão unificada OFX/PDF, categorias por palavras-chave, Pix próprio, estorno, resumo, gravação idempotente `ofx:`/`pdf:<hash>`), `src/components/ExtratoRevisao.tsx`. Receitas importadas usam campos opcionais novos em `Income` (`origin`, `importId`, `payer`, `category`, `refundOf`) sem índice — sem versão nova do Dexie. Categorias extras só no app: `EXPENSE_CATEGORIES` (`src/lib/categories.ts`); `CATEGORIES` continua igual à lista do servidor.
+- **Comprovantes (2.11.0):** tipo detectado pelos bytes em `src/lib/receipts.ts` (`detectReceiptType`/`normalizeReceiptFile`), porque no Android o arquivo pode vir sem extensão e sem tipo.
 - **Onde fica a versão (atualizar tudo junto):** `package.json`, `src/lib/changelog.ts` (APP_VERSION + entrada), `CHANGELOG.md`, `server/lib/versao.ts`, `server/__tests__/auth.test.ts`, `src/lib/__tests__/changelog.test.ts`, `README.md`.
 
 ## 4. Decisões do dono (com data)
@@ -65,6 +67,8 @@ Este repositório é PÚBLICO: nunca colocar senhas, tokens, chaves, códigos, c
 - **2026-12-07** — **MCK Kofre IA** (2.10.0): assistente flutuante só de consulta/análise das despesas, nas cores preto/vermelho/branco; valores sempre calculados, nunca inventados; sem nome do provedor para o cliente. Publicação autorizada ao terminar (upload web). Migração Prisma só com OK dele.
 - **2026-12-07** — MCK Kofre IA com **delay de 10 s** na resposta (2.10.1), indicador "digitando...", atraso no app e não no servidor.
 - **2026-12-09** — Início com abas **"Este mês"** (padrão: em aberto com vencimento no mês atual de São Paulo, vira sozinho de mês) e **"Dívida total"** (tudo não pago, por mês). Decisão registrada (Leandro, a pedido): vencidas de **meses anteriores** aparecem em "Este mês" num destaque "Vencidas" com valor **separado, não somado** ao do mês; vencidas do próprio mês contam no mês. Aba escolhida não é lembrada. Total geral só na aba 2.
+- **2026-12-09** — **Extrato em PDF** além de OFX (2.11.0): ler o PDF e tratar entradas e saídas, de onde veio cada entrada, para onde foi cada saída, por categoria; revisão antes de gravar; entradas viram receitas. Ajuste do Mayck: Pix enviado/recebido do **próprio titular** = categoria "Transferência entre contas próprias", fora dos totais de entradas/saídas e mostrado à parte. Pix devolvido = entrada "Estorno/devolução", ligada ao gasto original quando achado. Testes só com extratos fictícios (repositório público).
+- **2026-12-09** — Bug no Android: comprovante sem extensão recusado ao pagar parcela — corrigido na mesma 2.11.0 (tipo pelos bytes).
 - **2026-12-03** — Lançar despesas mandando **foto do comprovante pelo WhatsApp**: IA/OCR lê valor, data, estabelecimento, categoria e forma de pagamento; pede confirmação quando houver dúvida; bloqueia duplicados. Aprovada a criação de chave **gratuita** do Google Gemini só para o Kofre.
 
 ## 5. Regras permanentes
@@ -98,7 +102,8 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 5. Play Store (oferecido, não feito).
 6. Boletos automáticos por CPF/CNPJ: só com OK e orçamento.
 7. Renovar o token GitHub do Hark (venceu 2026-12-03) ou seguir com upload web.
-8. MCK Kofre IA: testar ao vivo com a chave do Render; o app não tem cadastro de cartão (nome/final) — "cartão" usa forma de pagamento crédito/débito, categoria Cartão e o texto do banco/descrição. Cadastro de cartões exigiria campo novo no app (sem migração no servidor).
+8. Extrato PDF (2.11.0): Mayck testar com PDFs de outros bancos; cada banco novo que falhar vira teste fictício no mesmo formato. Extrato importado em OFX e depois em PDF do mesmo período duplica (ids diferentes) — avisar/evitar numa próxima versão se ele pedir.
+9. MCK Kofre IA: testar ao vivo com a chave do Render; o app não tem cadastro de cartão (nome/final) — "cartão" usa forma de pagamento crédito/débito, categoria Cartão e o texto do banco/descrição. Cadastro de cartões exigiria campo novo no app (sem migração no servidor).
 
 ## 9. Histórico de versões
 
@@ -123,7 +128,8 @@ Fluxo: o cliente manda a foto > o Gemini extrai valor, data, estabelecimento, ca
 | 2.9.0 | 2026-12-07 | db7013a (local 6dda357) | Importar extrato do banco (OFX) em Mais: leitura no aparelho, saídas viram contas pagas (`origin: 'ofx'`, forma de pagamento pela descrição), sem duplicar (`importId` ofx:ACCTID:FITID). Sem servidor/migração. Pedido do Mayck 2026-12-07 01:10 | **produção atual** — upload web e publicado em 2026-12-07 (OK do Mayck 01:38; testes 224/224) — Leandro |
 | 2.10.0 | 2026-12-07 | 2d11a63 (local aa656e7/8d4f64f, árvore igual) | MCK Kofre IA: botão flutuante + chat (minimizar/expandir/fechar), `/api/ia/chat` só interpreta (IA ou regras), cálculo em centavos no aparelho, contexto curto da conversa, limite 30/h, somente leitura. Sem migração. Testes focados 18/18, typecheck e build ok | enviada por upload web ao GitHub (2d11a63); deploy a confirmar — Leandro |
 | 2.10.1 | 2026-12-07 | (commit local sobre 2d11a63) | MCK Kofre IA: resposta só após 10 s do envio (espera o restante; se demorar mais, não soma), "digitando...", atraso no cliente (constante configurável, padrão 10000 ms), minimizar/fechar durante a espera, envio bloqueado até responder. Sem servidor/migração. Testes focados ok, typecheck e build ok | incluída no upload da 2.10.2 — Leandro |
-| 2.10.2 | 2026-12-09 | (commit local sobre a 2.10.1) | Início em abas "Este mês" (vencidas de meses anteriores à parte, não somadas) e "Dívida total" (por mês); hoje em São Paulo com virada automática. Sem servidor/migração. Typecheck, build e teste focado ok | pronta para upload web (`kofre-2.10.2-upload/`, inclui 2.10.1); sem push/deploy — Leandro |
+| 2.10.2 | 2026-12-09 | 5176280 (local 7a58590) | Início em abas "Este mês" (vencidas de meses anteriores à parte, não somadas) e "Dívida total" (por mês); hoje em São Paulo com virada automática. Sem servidor/migração. Typecheck, build e teste focado ok | publicada no GitHub por upload web (5176280) — Leandro |
+| 2.11.0 | 2026-12-09 | (commits locais sobre 7a58590) | Importar extrato em **PDF** (parser genérico por posição; Itaú, Nubank, Bradesco, BB, Caixa, Inter, Santander, Mercado Pago, PicPay) e OFX com **revisão** (Entrada/Saída, categoria, origem, tipo de receita, desmarcar, "já importada"); saídas = despesas pagas por categoria, entradas = receitas recebidas; Pix próprio fora dos totais; estorno ligado ao gasto; resumo do período. Correção do comprovante sem extensão no Android (tipo pelos bytes). Sem servidor/migração/Dexie novo. Testes `src` 153/153 + server comprovantes/ia/versão ok, typecheck e build ok; extrato real do Mayck conferido só localmente (320 lançamentos, saldo bate) | pronta para upload web (`kofre-2.11.0-upload/`); sem push/deploy — Leandro |
 
 ## 10. Como retomar (checklist para outro Hark)
 
