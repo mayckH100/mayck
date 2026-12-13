@@ -41,6 +41,8 @@ export interface Rota {
   id: string; numero: number; data: string; horaPrevista: string; veiculoId: string | null; motoristaId: string | null; contratante: string;
   status: StatusRota; kmPrevisto: number | null; kmLimite: number | null; hodometroInicial: number | null; hodometroFinal: number | null;
   freteCents: number; inicioEm: string | null; fimEm: string | null; observacao: string; paradas: Parada[]; kmReal: number | null; alerta: string | null;
+  /** v1.66.0: custos da rota e o lucro (frete − custos) */
+  combustivelCents?: number; pedagioCents?: number; outrosCustosCents?: number; outrosCustosDescricao?: string; custosCents?: number; lucroCents?: number;
 }
 
 export const NOME_PAPEL_LOCAL: Record<Local['papel'], string> = { ORIGEM: 'Coleta (origem)', DESTINO: 'Entrega (destino)', AMBOS: 'Coleta e entrega' };

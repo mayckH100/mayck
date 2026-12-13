@@ -3320,6 +3320,11 @@ model FrotaRota {
   hodometroInicial Int?
   hodometroFinal   Int?
   freteCents   Int      @default(0)
+  // v1.66.0: custos da rota (combustível, pedágio e outros) para o lucro = frete − custos
+  combustivelCents      Int    @default(0)
+  pedagioCents          Int    @default(0)
+  outrosCustosCents     Int    @default(0)
+  outrosCustosDescricao String @default("")
   inicioEm     DateTime?
   fimEm        DateTime?
   observacao   String   @default("")

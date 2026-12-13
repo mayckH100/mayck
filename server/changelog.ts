@@ -21,6 +21,18 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.66.0',
+    data: '13/12/2026',
+    titulo: 'MCK ROTAS: locais de coleta e entrega separados, custos e lucro por rota e edição de rota concluída',
+    itens: [
+      'Locais agora ficam separados em duas abas: Coleta e Entrega (quem serve para os dois aparece nas duas).',
+      'Cada rota tem os custos de combustível, pedágio e outros (com descrição), e mostra o lucro: frete menos custos.',
+      'O painel do MCK ROTAS mostra o frete, os custos e o lucro do mês.',
+      'O proprietário ou administrador pode clicar em Editar numa rota concluída para corrigir o frete, os custos e os dados das paradas. Tudo fica registrado no histórico.',
+      'Com a rota em andamento, o botão Frete e custos permite lançar os gastos na hora.',
+    ],
+  },
+  {
     versao: '1.65.0',
     data: '07/12/2026',
     titulo: 'Suporte: abra chamados pelo app e receba o relatório do atendimento',

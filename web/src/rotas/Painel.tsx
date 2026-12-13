@@ -11,7 +11,7 @@ import { BadgeRota, dataBr, km, type Rota } from './comum';
 
 interface Resumo {
   hoje: string; motorista: boolean; rotasHoje: Rota[]; porStatus: Record<string, number>; veiculos: number; motoristas: number;
-  kmMes: number; freteMesCents: number; vencimentos: { quem: string; o: string; vencimento: string; dias: number }[];
+  kmMes: number; freteMesCents: number; custosMesCents?: number; lucroMesCents?: number; combustivelMesCents?: number; pedagioMesCents?: number; outrosMesCents?: number; vencimentos: { quem: string; o: string; vencimento: string; dias: number }[];
 }
 
 export default function PainelRotas() {
@@ -21,7 +21,7 @@ export default function PainelRotas() {
   if (!gestor) return <Navigate to="/rotas/minhas" replace />;
   return (
     <div className="stack">
-      <Cabecalho titulo="MCK ROTAS" ajuda="Resumo do dia: rotas, quem está na rua, quilômetros e frete do mês, e documentos que vão vencer."
+      <Cabecalho titulo="MCK ROTAS" ajuda="Resumo do dia: rotas, quem está na rua, quilômetros, frete, custos e lucro do mês, e documentos que vão vencer."
         acao={<Link className="btn primary" to="/rotas/rotas?nova=1">+ Nova rota</Link>} />
       <Async state={resumo}>{(r) => {
         const andamento = (r.porStatus.EM_ANDAMENTO ?? 0) + (r.porStatus.PAUSADA ?? 0);
@@ -34,6 +34,8 @@ export default function PainelRotas() {
               <Kpi rotulo="Concluídas hoje" valor={r.porStatus.CONCLUIDA ?? 0} tom="ok" detalhe={r.porStatus.OCORRENCIA ? `${r.porStatus.OCORRENCIA} com ocorrência` : undefined} />
               <Kpi rotulo="Km no mês" valor={km(r.kmMes)} detalhe="pelo hodômetro" />
               <Kpi rotulo="Frete no mês" valor={brl(r.freteMesCents)} />
+              <Kpi rotulo="Custos no mês" valor={brl(r.custosMesCents ?? 0)} detalhe={(r.custosMesCents ?? 0) > 0 ? [r.combustivelMesCents && `combustível ${brl(r.combustivelMesCents)}`, r.pedagioMesCents && `pedágio ${brl(r.pedagioMesCents)}`, r.outrosMesCents && `outros ${brl(r.outrosMesCents)}`].filter(Boolean).join(' · ') : 'combustível, pedágio e outros'} />
+              <Kpi rotulo="Lucro no mês" valor={brl(r.lucroMesCents ?? r.freteMesCents)} tom={(r.lucroMesCents ?? 0) < 0 ? 'alerta' : 'ok'} detalhe="frete − custos" />
               <Kpi rotulo="Veículos ativos" valor={r.veiculos} to="/rotas/veiculos" />
               <Kpi rotulo="Motoristas ativos" valor={r.motoristas} to="/rotas/motoristas" />
             </Kpis>

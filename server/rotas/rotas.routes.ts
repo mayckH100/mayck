@@ -19,7 +19,7 @@ import { agoraLocal } from '../erp/alertas/alertas.js';
 import { calcularFolha, dividirPagamento } from '../lib/folha.js';
 import { rotasAcesso, startRotasTrial, getRotasConfig } from '../billing/rotasProduto.js';
 import { billingConfigured } from '../billing/mercadopago.js';
-import { TIPOS_VEICULO, COMBUSTIVEIS, STATUS_ROTA, normalizarPlaca, placaValida, kmReal, alertaKm, vencimentosFrota } from './rotasRegras.js';
+import { TIPOS_VEICULO, COMBUSTIVEIS, STATUS_ROTA, normalizarPlaca, placaValida, kmReal, alertaKm, vencimentosFrota, custosRotaCents, lucroRotaCents, totaisRotas } from './rotasRegras.js';
 import { normalizarDias, temJanela } from './rotasJanela.js';
 import { geocodificar } from './geocodificar.js';
 import { enderecoParada, pareceEndereco } from './rotasNavegacao.js';
@@ -195,11 +195,18 @@ const paradaSchema = z.object({
   // v1.63.1: cidade, UF, CEP e observação da parada
   cidade: txt(80), uf: z.string().trim().max(2).toUpperCase().default(''), cep: txt(10), observacao: txt(500),
 });
+/** v1.66.0: custos da rota (centavos) e a descrição de "outros". */
+const centavos = z.number().int().min(0).max(1_000_000_00);
+function custosCampos() {
+  return { combustivelCents: centavos.default(0), pedagioCents: centavos.default(0), outrosCustosCents: centavos.default(0), outrosCustosDescricao: txt(200) };
+}
 const rotaSchema = z.object({
   data: z.string().refine(isoValida, 'Data inválida (use AAAA-MM-DD)'), horaPrevista: z.string().trim().regex(/^$|^([01]\d|2[0-3]):[0-5]\d$/, 'Hora inválida (HH:MM)').default(''),
   veiculoId: z.union([z.null(), z.string().max(40)]).optional(), motoristaId: z.union([z.null(), z.string().max(40)]).optional(),
   contratante: txt(120), kmPrevisto: intOpc, kmLimite: intOpc, freteCents: z.number().int().min(0).max(1_000_000_00).default(0), observacao: txt(1000),
   paradas: z.array(paradaSchema).max(60).default([]),
+  // v1.66.0: custos da rota
+  ...custosCampos(),
 });
 async function conferirRota(orgId: string, b: { veiculoId?: string | null; motoristaId?: string | null; paradas?: z.infer<typeof paradaSchema>[] }) {
   if (b.veiculoId && !(await prisma.frotaVeiculo.findFirst({ where: { id: b.veiculoId, orgId } }))) throw badRequest('Veículo não encontrado');
@@ -227,7 +234,7 @@ async function rotaVisivel(req: Request, id: string) {
   if (!gestor(req) && (!m || r.motoristaId !== m.id)) throw notFound('Rota');
   return r;
 }
-const visaoRota = (r: any) => ({ ...r, kmReal: kmReal(r.hodometroInicial, r.hodometroFinal), alerta: alertaKm(r) });
+const visaoRota = (r: any) => ({ ...r, kmReal: kmReal(r.hodometroInicial, r.hodometroFinal), alerta: alertaKm(r), custosCents: custosRotaCents(r), lucroCents: lucroRotaCents(r) });
 
 const soDig = (s: string) => (s ?? '').replace(/\D/g, '');
 const camposJanela = { recebeInicio: true, recebeFim: true, recebeDias: true, recebeObs: true } as const;
@@ -305,7 +312,9 @@ rotasRouter.put('/rotas/:id', ah(async (req, res) => {
   const orgId = orgOf(req);
   const a = await prisma.frotaRota.findFirst({ where: { id: req.params.id, orgId } }); if (!a) throw notFound('Rota');
   if (['CONCLUIDA', 'CANCELADA'].includes(a.status)) throw badRequest('Rota concluída ou cancelada não pode ser alterada');
-  const b = rotaSchema.partial().parse(req.body);
+  // v1.66.0: só os campos enviados (o partial do zod aplicava os defaults e zerava frete/custos e as paradas não enviadas)
+  const enviado = (req.body ?? {}) as Record<string, unknown>;
+  const b = Object.fromEntries(Object.entries(rotaSchema.partial().parse(enviado)).filter(([k]) => k in enviado)) as Partial<z.infer<typeof rotaSchema>>;
   const paradas = b.paradas ? await conferirRota(orgId, b as any) : null;
   if (paradas && a.status !== 'PLANEJADA' && a.status !== 'ATRIBUIDA' && a.status !== 'RASCUNHO') throw badRequest('Paradas só mudam antes de iniciar a rota');
   const { paradas: _p, ...dados } = b;
@@ -473,6 +482,52 @@ rotasRouter.delete('/rotas/:id/paradas/:pid', ah(async (req, res) => {
   res.json(await visaoComJanela(orgOf(req), await rotaVisivel(req, r.id)));
 }));
 
+// ---------------- v1.66.0: editar rota concluída (gestor) ----------------
+/** Rota concluída (ou com ocorrência): o gestor corrige frete, custos, contratante, observação e os dados das paradas. Auditado. */
+const FINALIZADA: string[] = ['CONCLUIDA', 'OCORRENCIA'];
+const edicaoFinalizadaSchema = z.object({
+  freteCents: centavos.optional(), combustivelCents: centavos.optional(), pedagioCents: centavos.optional(), outrosCustosCents: centavos.optional(),
+  outrosCustosDescricao: z.string().trim().max(200).optional(), contratante: z.string().trim().max(120).optional(), observacao: z.string().trim().max(1000).optional(),
+  paradas: z.array(z.object({
+    id: z.string().max(40), nome: z.string().trim().max(120).optional(), endereco: z.string().trim().max(200).optional(), cidade: z.string().trim().max(80).optional(),
+    uf: z.string().trim().max(2).toUpperCase().optional(), cep: z.string().trim().max(10).optional(), observacao: z.string().trim().max(500).optional(),
+    quantidade: intOpc, quantidadeFeita: intOpc, unidade: z.string().trim().max(20).optional(), notaFiscal: z.string().trim().max(60).optional(),
+    recebedor: z.string().trim().max(120).optional(), ocorrencia: z.string().trim().max(500).optional(),
+  })).max(60).optional(),
+});
+const CAMPOS_ROTA_FINALIZADA = ['freteCents', 'combustivelCents', 'pedagioCents', 'outrosCustosCents', 'outrosCustosDescricao', 'contratante', 'observacao'] as const;
+const CAMPOS_PARADA_FINALIZADA = ['nome', 'endereco', 'cidade', 'uf', 'cep', 'observacao', 'quantidade', 'quantidadeFeita', 'unidade', 'notaFiscal', 'recebedor', 'ocorrencia'] as const;
+rotasRouter.put('/rotas/:id/finalizada', ah(async (req, res) => {
+  soGestor(req);
+  const orgId = orgOf(req);
+  const a = await prisma.frotaRota.findFirst({ where: { id: req.params.id, orgId }, include: incluir }); if (!a) throw notFound('Rota');
+  if (!FINALIZADA.includes(a.status)) throw badRequest('Só rota concluída é editada por aqui; antes disso, use Editar ou Editar parada');
+  const b = edicaoFinalizadaSchema.parse(req.body ?? {});
+  const ps = b.paradas ?? [];
+  if (new Set(ps.map((p) => p.id)).size !== ps.length || ps.some((p) => !a.paradas.some((x) => x.id === p.id))) throw badRequest('Parada não confere com a rota');
+  const dadosRota = Object.fromEntries(CAMPOS_ROTA_FINALIZADA.filter((k) => b[k] !== undefined).map((k) => [k, b[k]]));
+  const mudancas: { id: string; seq: number; data: Record<string, unknown>; d: ReturnType<typeof diferencas> }[] = [];
+  for (const p of ps) {
+    const atual = a.paradas.find((x) => x.id === p.id)!;
+    const data = Object.fromEntries(CAMPOS_PARADA_FINALIZADA.filter((k) => p[k] !== undefined).map((k) => [k, p[k]]));
+    const novo = { ...atual, ...data };
+    if (!String(novo.nome ?? '').trim() && !String(novo.endereco ?? '').trim()) throw badRequest(`Parada ${atual.seq}: informe o nome ou o endereço`);
+    const d = diferencas(Object.fromEntries(CAMPOS_PARADA_FINALIZADA.map((k) => [k, (atual as any)[k]])), Object.fromEntries(CAMPOS_PARADA_FINALIZADA.map((k) => [k, (novo as any)[k]])));
+    if (d.campos.length) mudancas.push({ id: atual.id, seq: atual.seq, data, d });
+  }
+  const r = await prisma.$transaction(async (tx) => {
+    for (const m of mudancas) await tx.frotaParada.update({ where: { id: m.id }, data: m.data, select: { id: true } });
+    return tx.frotaRota.update({ where: { id: a.id }, data: dadosRota, include: incluir });
+  });
+  const dr = diferencas(Object.fromEntries(CAMPOS_ROTA_FINALIZADA.map((k) => [k, (a as any)[k]])), Object.fromEntries(CAMPOS_ROTA_FINALIZADA.map((k) => [k, (r as any)[k]])));
+  if (dr.campos.length || mudancas.length) {
+    auditar(req, 'rotas.rota.editar_concluida', 'frota_rota', a.id,
+      { numero: a.numero, status: a.status, ...dr.antes, paradas: mudancas.map((m) => ({ seq: m.seq, ...m.d.antes })) },
+      { ...dr.depois, campos: dr.campos, paradas: mudancas.map((m) => ({ seq: m.seq, campos: m.d.campos, ...m.d.depois })), lucroCents: lucroRotaCents(r) });
+  }
+  res.json(await visaoComJanela(orgId, r));
+}));
+
 const hodo = z.object({ hodometro: z.number().int().min(0).max(9_999_999).optional(), observacao: z.string().trim().max(500).optional() });
 rotasRouter.post('/rotas/:id/iniciar', ah(async (req, res) => {
   const r = await rotaVisivel(req, req.params.id); const b = hodo.parse(req.body ?? {});
@@ -590,12 +645,12 @@ rotasRouter.get('/resumo', ah(async (req, res) => {
   const orgId = orgOf(req);
   const hoje = await hojeDa(orgId);
   const m = await motoristaDoUsuario(req);
-  if (!gestor(req) && !m) return res.json({ hoje, motorista: false, rotasHoje: [], porStatus: {}, veiculos: 0, motoristas: 0, kmMes: 0, freteMesCents: 0, vencimentos: [] });
+  if (!gestor(req) && !m) return res.json({ hoje, motorista: false, rotasHoje: [], porStatus: {}, veiculos: 0, motoristas: 0, kmMes: 0, freteMesCents: 0, custosMesCents: 0, lucroMesCents: 0, vencimentos: [] });
   const mes = hoje.slice(0, 7);
   const filtroM = m ? { motoristaId: m.id } : {};
   const [rotasHoje, doMes, veiculos, motoristas] = await Promise.all([
     prisma.frotaRota.findMany({ where: { orgId, data: hoje, ...filtroM }, include: incluir, orderBy: { numero: 'asc' } }),
-    prisma.frotaRota.findMany({ where: { orgId, data: { gte: `${mes}-01`, lte: `${mes}-31` }, status: { not: 'CANCELADA' }, ...filtroM }, select: { status: true, hodometroInicial: true, hodometroFinal: true, freteCents: true } }),
+    prisma.frotaRota.findMany({ where: { orgId, data: { gte: `${mes}-01`, lte: `${mes}-31` }, status: { not: 'CANCELADA' }, ...filtroM }, select: { status: true, hodometroInicial: true, hodometroFinal: true, freteCents: true, combustivelCents: true, pedagioCents: true, outrosCustosCents: true } }),
     gestor(req) ? prisma.frotaVeiculo.findMany({ where: { orgId }, select: { placa: true, status: true, licenciamentoVence: true, seguroVence: true } }) : Promise.resolve([]),
     gestor(req) ? prisma.frotaMotorista.findMany({ where: { orgId }, select: { nome: true, status: true, cnhVence: true } }) : Promise.resolve([]),
   ]);
@@ -605,7 +660,10 @@ rotasRouter.get('/resumo', ah(async (req, res) => {
     hoje, motorista: !!m, rotasHoje: rotasHoje.map(visaoRota), porStatus,
     veiculos: veiculos.filter((v) => v.status === 'ATIVO').length, motoristas: motoristas.filter((x) => x.status === 'ATIVO').length,
     kmMes: doMes.reduce((s, r) => s + (kmReal(r.hodometroInicial, r.hodometroFinal) ?? 0), 0),
-    freteMesCents: gestor(req) ? doMes.reduce((s, r) => s + r.freteCents, 0) : 0,
+    // v1.66.0: frete, custos e lucro do mês (só o gestor vê valores)
+    ...(() => { const t = totaisRotas(doMes); return gestor(req)
+      ? { freteMesCents: t.freteCents, custosMesCents: t.custosCents, lucroMesCents: t.lucroCents, combustivelMesCents: t.combustivelCents, pedagioMesCents: t.pedagioCents, outrosMesCents: t.outrosCustosCents }
+      : { freteMesCents: 0, custosMesCents: 0, lucroMesCents: 0, combustivelMesCents: 0, pedagioMesCents: 0, outrosMesCents: 0 }; })(),
     vencimentos: vencimentosFrota(veiculos, motoristas, hoje, 30),
   });
 }));
@@ -650,8 +708,8 @@ rotasRouter.get('/exportar/:tipo', ah(async (req, res) => {
       l.map((x) => [x.nome, x.papel, x.cnpj, x.endereco, x.cidade, x.uf, x.cep, x.contato, x.telefone, x.instrucoes]));
   } else if (tipo === 'rotas') {
     const l = await prisma.frotaRota.findMany({ where: { orgId }, include: incluir, orderBy: [{ data: 'desc' }, { numero: 'desc' }], take: 5000 });
-    corpo = csv(['Número', 'Data', 'Hora prevista', 'Contratante', 'Status', 'Km previsto', 'Km real', 'Frete (R$)', 'Paradas', 'Observação'],
-      l.map((r) => [r.numero, r.data, r.horaPrevista, r.contratante, r.status, r.kmPrevisto, kmReal(r.hodometroInicial, r.hodometroFinal), (r.freteCents / 100).toFixed(2).replace('.', ','), r.paradas.map((p) => `${p.seq}. ${p.nome}`).join(' | '), r.observacao]));
+    corpo = csv(['Número', 'Data', 'Hora prevista', 'Contratante', 'Status', 'Km previsto', 'Km real', 'Frete (R$)', 'Combustível (R$)', 'Pedágio (R$)', 'Outros custos (R$)', 'Lucro (R$)', 'Paradas', 'Observação'],
+      l.map((r) => [r.numero, r.data, r.horaPrevista, r.contratante, r.status, r.kmPrevisto, kmReal(r.hodometroInicial, r.hodometroFinal), ...[r.freteCents, r.combustivelCents, r.pedagioCents, r.outrosCustosCents, lucroRotaCents(r)].map((c) => (c / 100).toFixed(2).replace('.', ',')), r.paradas.map((p) => `${p.seq}. ${p.nome}`).join(' | '), r.observacao]));
   } else throw notFound('Exportação');
   res.setHeader('Content-Type', 'text/csv; charset=utf-8');
   res.setHeader('Content-Disposition', `attachment; filename="mck-rotas-${tipo}.csv"`);

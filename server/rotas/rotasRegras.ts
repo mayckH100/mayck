@@ -44,3 +44,26 @@ export function vencimentosFrota(
   for (const m of motoristas) if (m.cnhVence && m.status !== 'INATIVO') out.push({ quem: m.nome, o: 'CNH', vencimento: m.cnhVence, dias: diasAte(m.cnhVence, hoje) });
   return out.filter((x) => x.dias <= janela).sort((a, b) => a.dias - b.dias);
 }
+
+// ---------------- v1.66.0: custos e lucro por rota ----------------
+export interface ValoresRota { freteCents?: number | null; combustivelCents?: number | null; pedagioCents?: number | null; outrosCustosCents?: number | null }
+const n0 = (v?: number | null) => (typeof v === 'number' && Number.isFinite(v) ? v : 0);
+/** Custos da rota: combustível + pedágio + outros (centavos). */
+export const custosRotaCents = (r: ValoresRota) => n0(r.combustivelCents) + n0(r.pedagioCents) + n0(r.outrosCustosCents);
+/** Lucro da rota: frete − custos (pode ser negativo). */
+export const lucroRotaCents = (r: ValoresRota) => n0(r.freteCents) - custosRotaCents(r);
+/** Totais de um conjunto de rotas (ex.: o mês): frete, custos (por tipo) e lucro. Rotas canceladas não entram. */
+export function totaisRotas(rotas: (ValoresRota & { status?: string })[]) {
+  const t = { freteCents: 0, combustivelCents: 0, pedagioCents: 0, outrosCustosCents: 0, custosCents: 0, lucroCents: 0 };
+  for (const r of rotas) {
+    if (r.status === 'CANCELADA') continue;
+    t.freteCents += n0(r.freteCents); t.combustivelCents += n0(r.combustivelCents); t.pedagioCents += n0(r.pedagioCents); t.outrosCustosCents += n0(r.outrosCustosCents);
+  }
+  t.custosCents = t.combustivelCents + t.pedagioCents + t.outrosCustosCents;
+  t.lucroCents = t.freteCents - t.custosCents;
+  return t;
+}
+
+/** v1.66.0: tela Locais separada em Coleta (origem) e Entrega (destino); "AMBOS" aparece nas duas. */
+export type AbaLocal = 'COLETA' | 'ENTREGA';
+export const localNaAba = (l: { papel: string }, aba: AbaLocal) => l.papel === 'AMBOS' || (aba === 'COLETA' ? l.papel === 'ORIGEM' : l.papel === 'DESTINO');

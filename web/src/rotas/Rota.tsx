@@ -8,16 +8,16 @@ import { Link, useNavigate, useParams } from 'react-router-dom';
 import { post, put, del } from '../api';
 import { useAuth } from '../auth';
 import { useApi, Async, Modal, Field, useAction, fmtDate } from '../ui';
-import { brl } from '../erp/format';
+import { brl, fromCents, toCents } from '../erp/format';
 import { placaFormatada } from '../../../server/rotas/rotasRegras';
 import { enderecoParada, linkGoogleMaps, linkRotaCompleta, linkWaze, nomeParada, pareceEndereco, pontoParada } from '../../../server/rotas/rotasNavegacao';
 import { haversineKm, ordenarMaisProxima, temCoord, type Coord } from '../../../server/rotas/rotasGeo';
 import { DIAS_SEMANA, NOME_DIA, avisoJanela, diaDaSemana, fechaEm, hhmm, minutos, normalizarDias, previsaoChegadas, temJanela, textoJanela } from '../../../server/rotas/rotasJanela';
-import { FormRota } from './Rotas';
+import { FormRota, CamposCustos, corpoCustos, custosIniciais } from './Rotas';
 import { NotaFiscal, VerFotos, corpoNf, dadosIniciais, problemasNf, type DadosNf } from './NotaFiscal';
 import { BadgeParada, BadgeRota, NOME_STATUS_PARADA, NOME_TIPO_PARADA, dataBr, intOuNull, km, type Local, type Motorista, type Parada, type Rota, type StatusParada, type Veiculo } from './comum';
 
-type Janela = null | 'iniciar' | 'concluir' | 'cancelar' | 'editar' | 'novaParada' | { parada: Parada } | { fotos: string } | { editarParada: Parada };
+type Janela = null | 'iniciar' | 'concluir' | 'cancelar' | 'editar' | 'novaParada' | 'custos' | 'editarConcluida' | { parada: Parada } | { fotos: string } | { editarParada: Parada };
 
 export default function RotaDetalhe() {
   const { id = '' } = useParams();
@@ -88,7 +88,9 @@ export default function RotaDetalhe() {
                 <span>Km previsto: {km(r.kmPrevisto)}{r.kmLimite != null ? ` · limite ${km(r.kmLimite)}` : ''}{r.kmReal != null ? ` · rodado ${km(r.kmReal)}` : ''}</span>
                 {(r.hodometroInicial != null || r.hodometroFinal != null) && <span>Hodômetro: {km(r.hodometroInicial)} → {km(r.hodometroFinal)}</span>}
                 {r.inicioEm && <span>Início: {fmtDate(r.inicioEm)}{r.fimEm ? ` · Fim: ${fmtDate(r.fimEm)}` : ''}</span>}
-                {gestor && r.freteCents > 0 && <span>Frete: {brl(r.freteCents)}</span>}
+                {gestor && (r.freteCents > 0 || (r.custosCents ?? 0) > 0) && <span>Frete: {brl(r.freteCents)}</span>}
+                {gestor && (r.custosCents ?? 0) > 0 && <span>Custos: {brl(r.custosCents)} ({[r.combustivelCents && `combustível ${brl(r.combustivelCents)}`, r.pedagioCents && `pedágio ${brl(r.pedagioCents)}`, r.outrosCustosCents && `outros ${brl(r.outrosCustosCents)}${r.outrosCustosDescricao ? ` — ${r.outrosCustosDescricao}` : ''}`].filter(Boolean).join(' · ')})</span>}
+                {gestor && (r.freteCents > 0 || (r.custosCents ?? 0) > 0) && <span data-testid="lucro-rota">Lucro: <strong style={{ color: (r.lucroCents ?? 0) < 0 ? 'var(--danger)' : undefined }}>{brl(r.lucroCents ?? r.freteCents)}</strong></span>}
               </div>
               {r.alerta && <div className="alert err small">⚠ {r.alerta}</div>}
               {r.observacao && <div className="small muted" style={{ whiteSpace: 'pre-wrap' }}>{r.observacao}</div>}
@@ -100,6 +102,8 @@ export default function RotaDetalhe() {
                 {(r.status === 'EM_ANDAMENTO' || r.status === 'PAUSADA') && <button className="btn primary" disabled={busy} onClick={() => setJanela('concluir')}>✓ Concluir</button>}
                 {podeOrdenar && (naoComecou ? r.paradas.length : pendentes) > 1 && <button className="btn" disabled={busy} onClick={ordenar} title="Usa a localização do celular (se liberada) e as coordenadas dos endereços">📍 Ordenar pela mais próxima</button>}
                 {gestor && naoComecou && <button className="btn" disabled={busy} onClick={() => setJanela('editar')}>Editar</button>}
+                {gestor && emCurso && <button className="btn" disabled={busy} onClick={() => setJanela('custos')}>💰 Frete e custos</button>}
+                {gestor && (r.status === 'CONCLUIDA' || r.status === 'OCORRENCIA') && <button className="btn" disabled={busy} onClick={() => setJanela('editarConcluida')}>✎ Editar</button>}
                 {gestor && emCurso && r.paradas.length < 60 && <button className="btn" disabled={busy} onClick={() => setJanela('novaParada')}>+ Adicionar parada</button>}
                 {gestor && !encerrada && <button className="btn danger" disabled={busy} onClick={() => setJanela('cancelar')}>Cancelar rota</button>}
                 {gestor && naoComecou && <button className="btn ghost danger" disabled={busy} onClick={excluir}>Excluir</button>}
@@ -148,6 +152,10 @@ export default function RotaDetalhe() {
             {janela === 'cancelar' && <Cancelar onClose={() => setJanela(null)}
               onSalvar={(motivo) => run(() => post<Rota>(`/rotas/rotas/${r.id}/cancelar`, { motivo }), 'Rota cancelada').then((u) => { if (u) atualizar(u); })} />}
             {janela === 'editar' && <FormRota rota={r} onClose={() => setJanela(null)} onDone={(u) => atualizar(u)} />}
+            {janela === 'custos' && <EditarValores r={r} onClose={() => setJanela(null)}
+              onSalvar={(corpo) => run(() => put<Rota>(`/rotas/rotas/${r.id}`, corpo), 'Frete e custos salvos').then((u) => { if (u) atualizar(u); })} />}
+            {janela === 'editarConcluida' && <EditarValores r={r} concluida onClose={() => setJanela(null)}
+              onSalvar={(corpo) => run(() => put<Rota>(`/rotas/rotas/${r.id}/finalizada`, corpo), 'Rota concluída atualizada').then((u) => { if (u) atualizar(u); })} />}
             {janela === 'novaParada' && <FormParada titulo="Adicionar parada" gestor={gestor} onClose={() => setJanela(null)}
               onSalvar={(corpo) => run(() => post<Rota>(`/rotas/rotas/${r.id}/paradas`, corpo), 'Parada adicionada no fim da rota').then((u) => { if (u) atualizar(u); })} />}
             {janela && typeof janela === 'object' && 'editarParada' in janela && <FormParada titulo={`Editar parada ${janela.editarParada.seq}`} p={janela.editarParada} gestor={gestor} onClose={() => setJanela(null)}
@@ -362,6 +370,77 @@ function FormParada({ titulo, p, gestor, onClose, onSalvar }: { titulo: string; 
         <div className="row" style={{ justifyContent: 'flex-end' }}>
           <button type="button" className="btn" onClick={onClose}>Voltar</button>
           <button type="button" className="btn primary" disabled={busy || vazia || cnpjRuim || cepRuim} onClick={salvar}>Salvar</button>
+        </div>
+      </div>
+    </Modal>
+  );
+}
+
+/**
+ * v1.66.0: frete e custos da rota (em andamento) ou edição da rota concluída pelo gestor:
+ * frete, custos, contratante, observação e os dados de cada parada. A alteração fica no histórico (auditoria).
+ */
+type LinhaEd = { id: string; seq: number; tipo: Parada['tipo']; nome: string; endereco: string; cidade: string; uf: string; cep: string; observacao: string; quantidade: string; quantidadeFeita: string; unidade: string; notaFiscal: string; recebedor: string; ocorrencia: string };
+function EditarValores({ r, concluida, onClose, onSalvar }: { r: Rota; concluida?: boolean; onClose: () => void; onSalvar: (corpo: object) => Promise<void> }) {
+  const [f, setF] = useState({ frete: r.freteCents ? fromCents(r.freteCents) : '', ...custosIniciais(r), contratante: r.contratante, observacao: r.observacao });
+  const ini = (p: Parada): LinhaEd => ({ id: p.id, seq: p.seq, tipo: p.tipo, nome: p.nome, endereco: p.endereco, cidade: p.cidade ?? '', uf: p.uf ?? '', cep: p.cep ?? '', observacao: p.observacao ?? '',
+    quantidade: p.quantidade != null ? String(p.quantidade) : '', quantidadeFeita: p.quantidadeFeita != null ? String(p.quantidadeFeita) : '', unidade: p.unidade, notaFiscal: p.notaFiscal, recebedor: p.recebedor, ocorrencia: p.ocorrencia });
+  const [orig] = useState<LinhaEd[]>(() => r.paradas.map(ini));
+  const [ps, setPs] = useState<LinhaEd[]>(orig);
+  const [busy, setBusy] = useState(false);
+  const set = (x: Partial<typeof f>) => setF({ ...f, ...x });
+  const mudar = (i: number, x: Partial<LinhaEd>) => setPs(ps.map((p, j) => (j === i ? { ...p, ...x } : p)));
+  const semNome = ps.some((p) => !p.nome.trim() && !p.endereco.trim());
+  const salvar = async () => {
+    setBusy(true);
+    const corpo: Record<string, unknown> = { freteCents: toCents(f.frete), ...corpoCustos(f) };
+    if (concluida) {
+      corpo.contratante = f.contratante.trim(); corpo.observacao = f.observacao.trim();
+      corpo.paradas = ps.filter((p, i) => JSON.stringify(p) !== JSON.stringify(orig[i])).map((p) => ({
+        id: p.id, nome: p.nome.trim(), endereco: p.endereco.trim(), cidade: p.cidade.trim(), uf: p.uf.trim().toUpperCase().slice(0, 2), cep: p.cep.trim(), observacao: p.observacao.trim(),
+        quantidade: intOuNull(p.quantidade), quantidadeFeita: intOuNull(p.quantidadeFeita), unidade: p.unidade.trim(), notaFiscal: p.notaFiscal.trim(), recebedor: p.recebedor.trim(), ocorrencia: p.ocorrencia.trim(),
+      }));
+    }
+    await onSalvar(corpo);
+    setBusy(false);
+  };
+  return (
+    <Modal title={concluida ? `Editar rota ${r.numero} (concluída)` : `Frete e custos · rota ${r.numero}`} onClose={onClose}>
+      <div className="stack">
+        {concluida && <div className="alert warn small">A rota já foi concluída. As alterações ficam registradas no histórico com o seu nome.</div>}
+        <Field label="Frete (R$)"><input value={f.frete} onChange={(e) => set({ frete: e.target.value })} inputMode="decimal" placeholder="0,00" aria-label="Frete" /></Field>
+        <CamposCustos f={f} set={set} />
+        {concluida && <>
+          <Field label="Contratante"><input value={f.contratante} onChange={(e) => set({ contratante: e.target.value })} maxLength={120} /></Field>
+          <Field label="Observação"><textarea value={f.observacao} onChange={(e) => set({ observacao: e.target.value })} rows={2} maxLength={1000} /></Field>
+          {ps.map((p, i) => (
+            <details key={p.id} className="card" style={{ padding: 10 }}>
+              <summary className="small"><strong>{p.seq}. {NOME_TIPO_PARADA[p.tipo]} · {p.nome || p.endereco || 'Sem nome'}</strong></summary>
+              <div className="stack" style={{ marginTop: 8, gap: 8 }}>
+                <Field label="Nome do cliente"><input value={p.nome} onChange={(e) => mudar(i, { nome: e.target.value })} maxLength={120} /></Field>
+                <Field label="Endereço"><input value={p.endereco} onChange={(e) => mudar(i, { endereco: e.target.value })} maxLength={200} /></Field>
+                <div className="row" style={{ gap: 8, flexWrap: 'nowrap' }}>
+                  <div style={{ flex: '2 1 0', minWidth: 0 }}><Field label="Cidade"><input value={p.cidade} onChange={(e) => mudar(i, { cidade: e.target.value })} maxLength={80} /></Field></div>
+                  <div style={{ flex: '0 0 64px' }}><Field label="UF"><input value={p.uf} onChange={(e) => mudar(i, { uf: e.target.value.toUpperCase() })} maxLength={2} /></Field></div>
+                  <div style={{ flex: '1 1 0', minWidth: 0 }}><Field label="CEP"><input value={p.cep} onChange={(e) => mudar(i, { cep: e.target.value })} inputMode="numeric" maxLength={9} /></Field></div>
+                </div>
+                <div className="grid g2" style={{ gap: 8 }}>
+                  <Field label="Qtd. prevista"><input value={p.quantidade} onChange={(e) => mudar(i, { quantidade: e.target.value })} inputMode="numeric" /></Field>
+                  <Field label="Qtd. feita"><input value={p.quantidadeFeita} onChange={(e) => mudar(i, { quantidadeFeita: e.target.value })} inputMode="numeric" /></Field>
+                  <Field label="Unidade"><input value={p.unidade} onChange={(e) => mudar(i, { unidade: e.target.value })} maxLength={20} /></Field>
+                  <Field label="Nota fiscal"><input value={p.notaFiscal} onChange={(e) => mudar(i, { notaFiscal: e.target.value })} maxLength={60} /></Field>
+                </div>
+                <Field label="Quem recebeu / entregou"><input value={p.recebedor} onChange={(e) => mudar(i, { recebedor: e.target.value })} maxLength={120} /></Field>
+                <Field label="Ocorrência"><textarea value={p.ocorrencia} onChange={(e) => mudar(i, { ocorrencia: e.target.value })} rows={2} maxLength={500} /></Field>
+                <Field label="Observação"><textarea value={p.observacao} onChange={(e) => mudar(i, { observacao: e.target.value })} rows={2} maxLength={500} /></Field>
+              </div>
+            </details>
+          ))}
+          {semNome && <div className="small" style={{ color: 'var(--danger)' }}>Toda parada precisa de nome ou endereço.</div>}
+        </>}
+        <div className="row" style={{ justifyContent: 'flex-end' }}>
+          <button type="button" className="btn" onClick={onClose}>Voltar</button>
+          <button type="button" className="btn primary" disabled={busy || semNome} onClick={salvar}>Salvar</button>
         </div>
       </div>
     </Modal>

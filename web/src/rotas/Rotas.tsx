@@ -69,6 +69,7 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
     data: rota?.data ?? hojeIso(), horaPrevista: rota?.horaPrevista ?? '', motoristaId: rota?.motoristaId ?? '', veiculoId: rota?.veiculoId ?? '',
     contratante: rota?.contratante ?? '', kmPrevisto: rota?.kmPrevisto != null ? String(rota.kmPrevisto) : '', kmLimite: rota?.kmLimite != null ? String(rota.kmLimite) : '',
     frete: rota?.freteCents ? fromCents(rota.freteCents) : '', observacao: rota?.observacao ?? '',
+    ...custosIniciais(rota),
   });
   const [paradas, setParadas] = useState<LinhaParada[]>(() => rota?.paradas.length
     ? rota.paradas.map((p) => ({ tipo: p.tipo, localId: p.localId ?? '', nome: p.localId ? '' : p.nome, endereco: p.localId ? '' : p.endereco, quantidade: p.quantidade != null ? String(p.quantidade) : '', unidade: p.unidade, notaFiscal: p.notaFiscal, cidade: p.localId ? '' : p.cidade ?? '', uf: p.localId ? '' : p.uf ?? '', cep: p.localId ? '' : p.cep ?? '', observacao: p.observacao ?? '' }))
@@ -85,7 +86,7 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
   async function salvar() {
     const corpo = {
       data: f.data, horaPrevista: f.horaPrevista, motoristaId: f.motoristaId || null, veiculoId: f.veiculoId || null, contratante: f.contratante.trim(),
-      kmPrevisto: intOuNull(f.kmPrevisto), kmLimite: intOuNull(f.kmLimite), freteCents: toCents(f.frete), observacao: f.observacao,
+      kmPrevisto: intOuNull(f.kmPrevisto), kmLimite: intOuNull(f.kmLimite), freteCents: toCents(f.frete), observacao: f.observacao, ...corpoCustos(f),
       // v1.63.1: nome que é, na verdade, um endereço ("Rua Itapetininga 144") e sem endereço → vai para o campo Endereço
       paradas: usadas.map((p) => { const nomeEnd = !p.localId && !p.endereco.trim() && pareceEndereco(p.nome); return { tipo: p.tipo, localId: p.localId || null, nome: p.localId || nomeEnd ? '' : p.nome.trim(), endereco: p.localId ? '' : nomeEnd ? p.nome.trim() : p.endereco.trim(), cidade: p.localId ? '' : p.cidade, uf: p.localId ? '' : p.uf, cep: p.localId ? '' : p.cep, observacao: p.observacao, quantidade: intOuNull(p.quantidade), unidade: p.unidade.trim(), notaFiscal: p.notaFiscal.trim() }; }),
     };
@@ -118,6 +119,7 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
           <Field label="Km limite" hint="Avisa se rodar mais que isso"><input value={f.kmLimite} onChange={(e) => set({ kmLimite: e.target.value })} inputMode="numeric" /></Field>
           <Field label="Frete (R$)"><input value={f.frete} onChange={(e) => set({ frete: e.target.value })} inputMode="decimal" placeholder="0,00" /></Field>
         </div>
+        <CamposCustos f={f} set={set} />
 
         <div className="card stack" style={{ padding: 10 }}>
           <div className="row between"><strong className="small">Paradas em ordem ({usadas.length})</strong></div>
@@ -160,5 +162,33 @@ export function FormRota({ rota, onClose, onDone }: { rota: Rota | null; onClose
         </div>
       </div>
     </Modal>
+  );
+}
+
+// ---------------- v1.66.0: custos da rota (combustível, pedágio, outros) e o lucro ----------------
+export interface FormCustos { frete: string; combustivel: string; pedagio: string; outros: string; outrosDescricao: string }
+export const custosIniciais = (r?: Rota | null) => ({
+  combustivel: r?.combustivelCents ? fromCents(r.combustivelCents) : '', pedagio: r?.pedagioCents ? fromCents(r.pedagioCents) : '',
+  outros: r?.outrosCustosCents ? fromCents(r.outrosCustosCents) : '', outrosDescricao: r?.outrosCustosDescricao ?? '',
+});
+export const corpoCustos = (f: FormCustos) => ({
+  combustivelCents: toCents(f.combustivel), pedagioCents: toCents(f.pedagio), outrosCustosCents: toCents(f.outros), outrosCustosDescricao: f.outrosDescricao.trim(),
+});
+/** Campos de custos com o lucro calculado na hora (frete − custos). */
+export function CamposCustos<T extends FormCustos>({ f, set }: { f: T; set: (p: Partial<FormCustos>) => void }) {
+  const c = corpoCustos(f);
+  const custos = c.combustivelCents + c.pedagioCents + c.outrosCustosCents;
+  const lucro = toCents(f.frete) - custos;
+  return (
+    <div className="card stack" style={{ padding: 10, gap: 8 }} aria-label="Custos da rota">
+      <strong className="small">Custos da rota</strong>
+      <div className="grid g2" style={{ gap: 12 }}>
+        <Field label="Combustível (R$)"><input value={f.combustivel} onChange={(e) => set({ combustivel: e.target.value })} inputMode="decimal" placeholder="0,00" aria-label="Combustível" /></Field>
+        <Field label="Pedágio (R$)"><input value={f.pedagio} onChange={(e) => set({ pedagio: e.target.value })} inputMode="decimal" placeholder="0,00" aria-label="Pedágio" /></Field>
+        <Field label="Outros (R$)"><input value={f.outros} onChange={(e) => set({ outros: e.target.value })} inputMode="decimal" placeholder="0,00" aria-label="Outros custos" /></Field>
+        <Field label="Descrição de outros (opcional)"><input value={f.outrosDescricao} onChange={(e) => set({ outrosDescricao: e.target.value })} maxLength={200} placeholder="Ex.: estacionamento, chapa" /></Field>
+      </div>
+      <div className="small">Custos: <strong>{brl(custos)}</strong> · Lucro: <strong style={{ color: lucro < 0 ? 'var(--danger)' : undefined }}>{brl(lucro)}</strong></div>
+    </div>
   );
 }
