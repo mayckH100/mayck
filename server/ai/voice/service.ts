@@ -11,7 +11,7 @@ import { prisma } from '../../db.js';
 import { decryptOrNull } from '../../lib/crypto.js';
 import { createProvider, AiProviderError } from '../providers.js';
 import { HANDOFF_TOKEN } from '../guard.js';
-import { mckQuotaStatus } from '../mckQuota.js';
+import { mckQuotaStatus, spDayStart } from '../mckQuota.js';
 import { buildStt, buildTts, voiceTimeoutMs, INAUDIBLE, MckVoice, type TtsResult, type VoiceKeys, type VoiceProvider } from './providers.js';
 import {
   splitForVoice, cleanForSpeech, spokenRewritePrompt, estimateSpeechSeconds,
@@ -19,7 +19,8 @@ import {
 } from './spoken.js';
 import { oggOpusDurationSec } from './ogg.js';
 
-const startOfDay = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// v1.66.1: dia de Brasília (igual ao limite da IA).
+const startOfDay = (d = new Date()) => spDayStart(d);
 const startOfMonth = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), 1);
 
 /** Chaves decifradas para os motores de voz (nunca saem do servidor). */

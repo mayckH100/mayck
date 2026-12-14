@@ -5,7 +5,7 @@ import { decryptOrNull, safeEqual } from '../lib/crypto.js';
 import { verifyHubSignature } from '../whatsapp/signature.js';
 import { processWebhook } from '../whatsapp/inbound.js';
 import { config } from '../config.js';
-import { safeErrorForLog } from '../lib/http.js';
+import { ah, safeErrorForLog } from '../lib/http.js';
 
 /**
  * Webhook da WhatsApp Cloud API — uma URL por canal: /api/webhooks/whatsapp/:channelId
@@ -21,7 +21,8 @@ const limiter = rateLimit({
   standardHeaders: 'draft-7', legacyHeaders: false,
 });
 
-webhookRouter.get('/whatsapp/:channelId', limiter, async (req, res) => {
+// v1.66.1: handlers com ah() — no Express 4 um erro de banco num handler async virava unhandledRejection e derrubava o servidor.
+webhookRouter.get('/whatsapp/:channelId', limiter, ah(async (req, res) => {
   const channel = await prisma.channel.findUnique({ where: { id: req.params.channelId } });
   const mode = req.query['hub.mode'];
   const token = String(req.query['hub.verify_token'] ?? '');
@@ -30,9 +31,9 @@ webhookRouter.get('/whatsapp/:channelId', limiter, async (req, res) => {
     return res.status(200).type('text/plain').send(challenge);
   }
   return res.sendStatus(403);
-});
+}));
 
-webhookRouter.post('/whatsapp/:channelId', limiter, raw({ type: '*/*', limit: '2mb' }), async (req, res) => {
+webhookRouter.post('/whatsapp/:channelId', limiter, raw({ type: '*/*', limit: '2mb' }), ah(async (req, res) => {
   const channel = await prisma.channel.findUnique({ where: { id: req.params.channelId } });
   if (!channel) return res.sendStatus(404);
   const secret = decryptOrNull(channel.appSecretEnc);
@@ -53,8 +54,8 @@ webhookRouter.post('/whatsapp/:channelId', limiter, raw({ type: '*/*', limit: '2
     return res.status(200).json(result);
   } catch (e) {
     console.error('[webhook] erro ao processar', safeErrorForLog(e));
-    await prisma.channel.update({ where: { id: channel.id }, data: { lastError: `Erro ao processar webhook: ${(e as Error).message}` } });
     // 500 faz a Meta reenviar; a idempotência por message id evita duplicidade no reenvio.
+    await prisma.channel.update({ where: { id: channel.id }, data: { lastError: `Erro ao processar webhook: ${(e as Error).message}` } }).catch(() => undefined);
     return res.status(500).json({ error: 'Falha ao processar' });
   }
-});
+}));

@@ -12,6 +12,14 @@ import { configDa } from '../produtos/produtos.routes.js';
 import { parcelar, encargos, pixCopiaECola, lerOfx, sugerirConciliacao, aging, fluxoProjetado, dre } from './calculo.js';
 import { garantirPlano, recalcularTitulo } from './servico.js';
 import { gerarParcelas, conferirParcelas, isoValida, MAX_PARCELAS } from './parcelas.js';
+import { soEnviados } from '../../lib/soEnviados.js';
+import { agoraLocal } from '../alertas/alertas.js';
+
+/** Data AAAA-MM-DD de hoje no fuso da organização. */
+export async function hojeLocalDa(orgId: string, now = new Date()) {
+  const org = await prisma.organization.findUnique({ where: { id: orgId }, select: { timezone: true } });
+  return agoraLocal(org?.timezone || 'America/Sao_Paulo', now).dia;
+}
 
 export const financeiroRouter = Router();
 const gestor = (req: { auth?: { role?: string | null } }) => req.auth?.role === 'OWNER' || req.auth?.role === 'ADMIN';
@@ -173,7 +181,7 @@ financeiroRouter.put('/tipos-conta/:id', ah(async (req, res) => {
   const orgId = orgOf(req);
   const t = await prisma.erpTipoConta.findFirst({ where: { id: req.params.id, orgId } });
   if (!t) throw notFound('Tipo de conta');
-  const b = tipoContaSchema.partial().parse(req.body);
+  const b = soEnviados(tipoContaSchema.partial(), req.body);
   if (b.nome && !mesmoNome(b.nome, t.nome) && (await prisma.erpTipoConta.findMany({ where: { orgId, NOT: { id: t.id } }, select: { nome: true } })).some((x) => mesmoNome(x.nome, b.nome!))) throw badRequest('Já existe um tipo de conta com esse nome');
   await validarCategoriaDespesa(orgId, b.categoriaId);
   res.json(await prisma.erpTipoConta.update({ where: { id: t.id }, data: b }));
@@ -196,7 +204,8 @@ financeiroRouter.delete('/tipos-conta/:id', ah(async (req, res) => {
 financeiroRouter.get('/titulos', ah(async (req, res) => {
   const orgId = orgOf(req);
   const q = req.query as Record<string, string | undefined>;
-  const hoje = new Date(new Date().toISOString().slice(0, 10));
+  // v1.66.1: "hoje" no fuso da empresa (antes era a data UTC: das 21h às 23h59 de Brasília o título que vence hoje já saía como vencido).
+  const hoje = new Date(await hojeLocalDa(orgId));
   // v1.59.3: data inválida no filtro (ex.: ?de=lixo) respondia 500; agora é 400 com mensagem clara.
   if ((q.de && Number.isNaN(new Date(q.de).getTime())) || (q.ate && Number.isNaN(new Date(`${q.ate}T23:59:59Z`).getTime()))) throw badRequest('Período inválido: use datas no formato AAAA-MM-DD');
   const l = await prisma.erpTitulo.findMany({

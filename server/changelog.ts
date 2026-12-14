@@ -21,6 +21,18 @@ export type EntradaChangelog = {
 
 export const CHANGELOG: EntradaChangelog[] = [
   {
+    versao: '1.66.1',
+    data: '13/12/2026',
+    titulo: 'Correções: edições que apagavam informações, contas vencidas antes da hora e limite diário da IA',
+    itens: [
+      'Corrigido: ao alterar só uma parte de um cadastro (veículo, motorista e local no MCK ROTAS, documento da empresa, oportunidade do funil e tipo de conta no ERP), os outros campos voltavam ao padrão ou ficavam em branco. Agora só muda o que você alterou.',
+      'Corrigido: concluir uma tarefa na Agenda podia transformá-la em reunião.',
+      'Corrigido: entre 21h e meia-noite (horário de Brasília), contas que vencem no dia já apareciam como vencidas no Financeiro do ERP.',
+      'Corrigido: o limite diário de respostas da IA agora zera à meia-noite de Brasília (antes zerava às 21h).',
+      'Mais estabilidade: uma falha momentânea no banco de dados ao receber avisos do WhatsApp oficial ou ao gravar o histórico não derruba mais o sistema.',
+    ],
+  },
+  {
     versao: '1.66.0',
     data: '13/12/2026',
     titulo: 'MCK ROTAS: locais de coleta e entrega separados, custos e lucro por rota e edição de rota concluída',

@@ -1,7 +1,7 @@
 import { isContatoErrado, TEXTO_CONTATO_ERRADO } from './contatoErrado.js';
 import { verificarEnvioEmMassa } from '../whatsapp/protecao/service.js';
 import { prisma } from '../db.js';
-import { mckQuotaStatus, MCK_QUOTA_REASON } from '../ai/mckQuota.js';
+import { mckQuotaStatus, MCK_QUOTA_REASON, spDayStart } from '../ai/mckQuota.js';
 import { type ChatMessage } from '../ai/providers.js';
 import { aiChat } from '../ai/core.js';
 import { retrieve } from '../ai/service.js';
@@ -245,7 +245,7 @@ export async function qualifyLeadInbound(conv: Conversation, contact: Contact, t
   let especialista = false;
   if (adv && aiCfg && r.reply) {
     const newest = [...recent].reverse(); // `recent` já foi invertido para o histórico (fica do mais antigo ao mais novo)
-    const usadas = await prisma.aiUsage.count({ where: { orgId: conv.orgId, createdAt: { gte: new Date(new Date().setHours(0, 0, 0, 0)) } } });
+    const usadas = await prisma.aiUsage.count({ where: { orgId: conv.orgId, createdAt: { gte: spDayStart() } } });
     const rv = await revisarResposta(adv, {
       texto: estiloFinal(adv, r.reply, newest), plano: null, fontes: r.fontes ?? text, historyNewestFirst: newest,
       podeExtra: await cotaPermiteExtra(conv.orgId, aiCfg, usadas),

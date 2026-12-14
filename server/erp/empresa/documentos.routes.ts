@@ -16,6 +16,7 @@ import { isoValida } from '../financeiro/parcelas.js';
 import { agoraLocal, notificarProprietario } from '../alertas/alertas.js';
 import { erpLiberado } from '../../billing/erpAccess.js';
 import { ARQUIVO_MAX_BYTES, TIPOS_DOCUMENTO, TIPO_IDS, faixaAtual, linhaAviso, nomeDoTipo, statusDocumento, tipoPelosBytes } from './documentosEmpresa.js';
+import { soEnviados } from '../../lib/soEnviados.js';
 
 export const documentosEmpresaRouter = Router();
 documentosEmpresaRouter.use(requireRole('OWNER', 'ADMIN'));
@@ -97,7 +98,7 @@ documentosEmpresaRouter.put('/:id', ah(async (req, res) => {
   const orgId = orgOf(req);
   const antes = await prisma.erpDocumentoEmpresa.findFirst({ where: { id: req.params.id, orgId }, select: SEM_ARQUIVO });
   if (!antes) throw notFound('Documento');
-  const b = base.partial().parse(req.body);
+  const b = soEnviados(base.partial(), req.body);
   const arq = b.arquivo === null ? { arquivo: null, arquivoNome: null, arquivoTipo: null, arquivoBytes: null } : b.arquivo ? lerArquivo(b.arquivo, b.arquivoNome) : {};
   const novoVenc = b.vencimento === undefined ? antes.vencimento : b.vencimento;
   const novoAviso = b.avisoDias ?? antes.avisoDias;

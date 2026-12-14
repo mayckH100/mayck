@@ -13,7 +13,7 @@ import { failureTextFor } from './failurePolicy.js';
 import { notifyAiFailureInBackground } from '../whatsapp/staffAlerts.js';
 import { knowledgePromptSection } from './siteKnowledge.js';
 import { MckIaProvider } from './mckIa.js';
-import { mckQuotaStatus, mckQuotaHitToday, MCK_QUOTA_REASON } from './mckQuota.js';
+import { mckQuotaStatus, mckQuotaHitToday, MCK_QUOTA_REASON, spDayStart } from './mckQuota.js';
 import { kanbanPromptSection, applyKanbanTag } from './kanbanAuto.js';
 import { normalize } from '../flows/logic.js';
 import { aiNotesPromptSection, contactIdOfConversation } from './contactNotes.js';
@@ -182,7 +182,8 @@ async function respostaSemValorInventado(a: { orgId: string; conversationId: str
   return TEXTO_CONFIRMAR_VALOR;
 }
 
-const startOfDay = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), d.getDate());
+// v1.66.1: o limite diário da IA zera à meia-noite de Brasília (antes, meia-noite do servidor = 21h de Brasília).
+const startOfDay = (d = new Date()) => spDayStart(d);
 const startOfMonth = (d = new Date()) => new Date(d.getFullYear(), d.getMonth(), 1);
 
 /**

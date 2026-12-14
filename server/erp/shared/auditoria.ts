@@ -2,8 +2,14 @@
 import type { Request } from 'express';
 import { audit } from '../../lib/audit.js';
 
-export function auditar(req: Request, acao: string, entidade: string, id: string, antes?: unknown, depois?: unknown) {
-  return audit(req, `erp.${acao}`, { entity: entidade, entityId: id, meta: { antes: antes ?? null, depois: depois ?? null } });
+/**
+ * v1.66.1: nunca rejeita. Vários handlers (MCK Rotas, documentos da empresa) chamam sem await; sem servidor com
+ * handler de unhandledRejection, uma falha ao gravar o log derrubava o processo inteiro (e os WhatsApp conectados).
+ * A ação já foi feita: falha no log só vai para o console.
+ */
+export function auditar(req: Request, acao: string, entidade: string, id: string, antes?: unknown, depois?: unknown): Promise<void> {
+  return audit(req, `erp.${acao}`, { entity: entidade, entityId: id, meta: { antes: antes ?? null, depois: depois ?? null } })
+    .catch((e) => { console.error(`[auditoria] falha ao registrar erp.${acao}:`, (e as Error)?.message ?? e); });
 }
 
 /**

@@ -17,6 +17,7 @@ import {
 import { ORDER_STATUSES, ORDER_GROUPS, LEGACY_STATUS, PAYMENT_STATUSES, MAX_ORDER_EXTRAS, changeOrder, editOrder, cancelOrder, orderHistory, viewOrders } from './orders.js';
 import { googleConfigured, googleRedirectUri, makeState, readState, authUrl, exchangeCode, revokeGoogle, forgetToken } from './google.js';
 import { parseLocal, humanPt, toLocalIso } from './time.js';
+import { soEnviados } from '../lib/soEnviados.js';
 
 export const agendaRouter = Router();
 const admins = requireRole('OWNER', 'ADMIN');
@@ -286,7 +287,7 @@ agendaRouter.get('/:id/ics', ah(async (req, res) => {
 agendaRouter.patch('/:id', ah(async (req, res) => {
   const a = await findVisible(req, req.params.id);
   if (!canEdit(req, a)) throw forbidden('Você só pode alterar compromissos seus');
-  const b = baseSchema.partial().extend({ status: z.enum(['SCHEDULED', 'DONE', 'CANCELLED']).optional() }).parse(req.body);
+  const b = soEnviados(baseSchema.partial().extend({ status: z.enum(['SCHEDULED', 'DONE', 'CANCELLED']).optional() }), req.body);
   if (!isAdmin(req) && b.assignedUserId && b.assignedUserId !== req.auth!.userId) throw forbidden('Atendentes só podem agendar para si mesmos');
   const { start, force, source: _s, generateMeet: _g, ...rest } = b;
   const u = await updateAppointment(a.id, { ...rest, ...(start ? { startAt: await startOf(req, start) } : {}) }, { orgId: a.orgId, userId: req.auth!.userId, req, force });

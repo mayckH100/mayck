@@ -26,6 +26,7 @@ import { enderecoParada, pareceEndereco } from './rotasNavegacao.js';
 import { lerFotoIa, leituraIaPronta, chaveNfeValida, type TipoFoto } from './leituraNf.js';
 import { detectImageMime } from '../lib/announcements.js';
 import { mckQuotaHitToday } from '../ai/mckQuota.js';
+import { soEnviados } from '../lib/soEnviados.js';
 
 export const rotasRouter = Router();
 
@@ -71,7 +72,7 @@ rotasRouter.put('/veiculos/:id', ah(async (req, res) => {
   soGestor(req);
   const orgId = orgOf(req);
   const a = await prisma.frotaVeiculo.findFirst({ where: { id: req.params.id, orgId } }); if (!a) throw notFound('Veículo');
-  const b = veiculoSchema.partial().parse(req.body);
+  const b = soEnviados(veiculoSchema.partial(), req.body);
   if (b.placa && b.placa !== a.placa && await prisma.frotaVeiculo.findFirst({ where: { orgId, placa: b.placa } })) throw badRequest('Já existe um veículo com essa placa');
   const v = await prisma.frotaVeiculo.update({ where: { id: a.id }, data: b as any });
   auditar(req, 'rotas.veiculo.alterar', 'frota_veiculo', v.id, { hodometro: a.hodometro, status: a.status }, { hodometro: v.hodometro, status: v.status });
@@ -131,7 +132,7 @@ rotasRouter.put('/motoristas/:id', ah(async (req, res) => {
   soGestor(req);
   const orgId = orgOf(req);
   const a = await prisma.frotaMotorista.findFirst({ where: { id: req.params.id, orgId } }); if (!a) throw notFound('Motorista');
-  const b = motoristaSchema.partial().parse(req.body);
+  const b = soEnviados(motoristaSchema.partial(), req.body);
   await conferirVinculos(orgId, b, a.id);
   res.json(await prisma.frotaMotorista.update({ where: { id: a.id }, data: b as any }));
 }));
@@ -162,7 +163,7 @@ rotasRouter.post('/locais', ah(async (req, res) => {
 rotasRouter.put('/locais/:id', ah(async (req, res) => {
   soGestor(req);
   const a = await prisma.frotaLocal.findFirst({ where: { id: req.params.id, orgId: orgOf(req) } }); if (!a) throw notFound('Local');
-  const b = localSchema.partial().parse(req.body);
+  const b = soEnviados(localSchema.partial(), req.body);
   // v1.63.0: endereço mudou sem coordenadas novas → apaga as antigas e geocodifica de novo
   const mudouEndereco = (['endereco', 'cidade', 'uf', 'cep'] as const).some((k) => b[k] !== undefined && b[k] !== a[k]);
   const extra = mudouEndereco && b.lat === undefined && b.lng === undefined ? { lat: null, lng: null, geoEm: null } : {};

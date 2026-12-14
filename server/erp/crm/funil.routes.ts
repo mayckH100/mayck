@@ -9,6 +9,7 @@ import { transicionar, eventosPermitidos } from '../shared/statemachine.js';
 import { emitir, despacharEmBreve } from '../shared/events.js';
 import { auditar } from '../shared/auditoria.js';
 import { maquinaOportunidade, type EventoOportunidade, type StatusOportunidade } from './oportunidade.machine.js';
+import { soEnviados } from '../../lib/soEnviados.js';
 
 export const funilRouter = Router();
 
@@ -101,7 +102,7 @@ funilRouter.put('/oportunidades/:id', ah(async (req, res) => {
   const orgId = orgOf(req);
   const antes = await prisma.erpOportunidade.findFirst({ where: { id: req.params.id, orgId } });
   if (!antes) throw notFound('Oportunidade');
-  const b = opSchema.omit({ parceiroId: true, etapaId: true }).partial().parse(req.body);
+  const b = soEnviados(opSchema.omit({ parceiroId: true, etapaId: true }).partial(), req.body);
   const op = await prisma.erpOportunidade.update({ where: { id: antes.id }, data: b });
   await auditar(req, 'oportunidade.editar', 'erp_oportunidade', op.id, { valorCents: antes.valorCents }, { valorCents: op.valorCents });
   res.json(op);
